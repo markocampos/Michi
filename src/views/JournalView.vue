@@ -31,6 +31,14 @@
         <Icon icon="lucide:brain-circuit" class="w-4 h-4" />
         <span class="hidden sm:inline">Insights</span>
       </button>
+      <button
+        @click="showRecapModal = true"
+        class="px-4 py-3 bg-charcoal text-white rounded-xl text-sm font-medium hover:bg-charcoal/80 transition-colors flex items-center justify-center gap-2 flex-shrink-0 shadow-sm"
+        title="Michi Weekly Recap"
+      >
+        <Icon icon="lucide:calendar-range" class="w-4 h-4" />
+        <span class="hidden sm:inline">Weekly</span>
+      </button>
     </div>
 
     <div class="flex flex-wrap gap-2 mb-6 pb-2">
@@ -123,6 +131,13 @@
       @close="showInsightsModal = false"
     />
 
+    <!-- Weekly Recap Modal -->
+    <WeeklyRecapModal
+      v-if="showRecapModal"
+      :entries="allEntries"
+      @close="showRecapModal = false"
+    />
+
     <!-- Hidden Export Template -->
     <div
       v-if="exportingEntry"
@@ -165,6 +180,7 @@ import { readJson } from '../composables/useStorage.js';
 import { formatDate as formatDateUtil } from '../utils/dates.js';
 import { STORAGE_KEYS } from '../utils/storage-keys.js';
 import JournalInsightsModal from '../components/JournalInsightsModal.vue';
+import WeeklyRecapModal from '../components/WeeklyRecapModal.vue';
 import { toPng } from 'html-to-image';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
@@ -173,6 +189,7 @@ import { Share } from '@capacitor/share';
 const activeFilter = ref('all');
 const searchQuery = ref('');
 const showInsightsModal = ref(false);
+const showRecapModal = ref(false);
 const displayLimit = ref(20);
 const exportingEntry = ref(null);
 const exportTemplate = ref(null);
