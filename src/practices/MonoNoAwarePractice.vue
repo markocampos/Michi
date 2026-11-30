@@ -14,6 +14,7 @@
         <p class="text-sm text-forest mb-3">{{ currentPrompt }}</p>
         <label for="gratitude-input" class="sr-only">Gratitude reflection</label>
         <textarea
+          :disabled="saving"
           ref="inputRef"
           id="gratitude-input"
           v-model="gratitude"
@@ -22,13 +23,14 @@
         />
         <label for="impermanence-input" class="sr-only">Impermanence reflection</label>
         <textarea
+          :disabled="saving"
           id="impermanence-input"
           v-model="impermanence"
           placeholder="What impermanence taught you today..."
           class="w-full h-24 p-4 border border-gray-200/50 bg-white/50 rounded-xl text-charcoal resize-none focus:outline-none focus:border-forest transition-colors"
         />
         <div class="flex gap-3 mt-4">
-          <button @click="save" :disabled="!gratitude.trim() && !impermanence.trim()" class="w-full py-3 rounded-xl bg-forest text-white font-medium disabled:opacity-40 hover:bg-forest-dark transition-colors">Save</button>
+          <button @click="save" :disabled="saving || !gratitude.trim() && !impermanence.trim()" class="w-full py-3 rounded-xl bg-forest text-white font-medium disabled:opacity-40 hover:bg-forest-dark transition-colors">Save</button>
         </div>
       </div>
     </div>
@@ -66,11 +68,12 @@ import DailyPrompt from '../components/DailyPrompt.vue';
 import { ref, onMounted, nextTick } from 'vue';
 import { Icon } from '@iconify/vue';
 import { mononoawarePrompts, getSeason } from '../data/prompts.js';
-import { useStorage } from '../composables/useStorage.js';
+import { usePracticeStorage } from '../composables/useStorage.js';
+import { getToday } from '../utils/dates.js';
 import { useToast } from '../composables/useToast.js';
 import { triggerHaptic } from '../utils/haptics.js';
 
-const data = useStorage('michi_mononoaware', { entries: [] });
+const { saving, save: savePractice } = usePracticeStorage('mononoaware');
 const { showToast } = useToast();
 const gratitude = ref('');
 const impermanence = ref('');
@@ -93,18 +96,18 @@ onMounted(() => {
   focusAndScroll();
 });
 
-function save() {
+async function save() {
   if (!gratitude.value.trim() && !impermanence.value.trim()) return;
   
   const entryData = {
     id: Date.now(),
-    date: new Date().toISOString().split('T')[0],
+    date: getToday(),
     gratitude: gratitude.value.trim(),
     impermanence: impermanence.value.trim(),
     season: getSeason(),
   };
 
-  data.value.entries.unshift(entryData);
+  if (!await savePractice(draft => draft.entries.unshift(entryData))) return;
   lastEntry.value = entryData;
   
   gratitude.value = '';

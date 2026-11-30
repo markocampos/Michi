@@ -105,8 +105,11 @@
 </template>
 
 <script setup>
+import { useToday } from '../composables/useToday.js';
 import { computed, ref, onMounted, onUnmounted } from 'vue';
 import { getMeditationMinutes, getWellbeingScore } from '../utils/charts.js';
+
+const today = useToday();
 
 const props = defineProps({
   data: { type: Object, required: true },
@@ -132,8 +135,8 @@ onUnmounted(() => {
   window.removeEventListener('resize', updateWidth);
 });
 
-const medData = computed(() => getMeditationMinutes(props.data, 14));
-const wellData = computed(() => getWellbeingScore(props.data, 14));
+const medData = computed(() => getMeditationMinutes(props.data, 14, today.value));
+const wellData = computed(() => getWellbeingScore(props.data, 14, today.value));
 
 const labels = computed(() => {
   return medData.value.map(d => {

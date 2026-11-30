@@ -12,20 +12,19 @@
 <script setup>
 import { computed } from 'vue';
 import { Icon } from '@iconify/vue';
+import { useToday } from '../composables/useToday.js';
 import { practicePrompts } from '../data/prompts.js';
 
 const props = defineProps({
   practiceId: { type: String, required: true }
 });
 
+const today = useToday();
 const prompt = computed(() => {
   const prompts = practicePrompts[props.practiceId];
   if (!prompts || prompts.length === 0) return '';
-  const now = new Date();
-  const start = new Date(now.getFullYear(), 0, 0);
-  const diff = now - start;
-  const oneDay = 1000 * 60 * 60 * 24;
-  const day = Math.floor(diff / oneDay);
+  const [year, month, date] = today.value.split('-').map(Number);
+  const day = (Date.UTC(year, month - 1, date) - Date.UTC(year, 0, 0)) / 86400000;
   return prompts[day % prompts.length];
 });
 </script>

@@ -1,33 +1,28 @@
-import { safeReadArray } from '../composables/useStorage.js';
-import { STORAGE_KEYS } from './storage-keys.js';
+import { readJson } from '../composables/useStorage.js';
+import { allPractices } from '../data/practices.js';
+import { PRACTICE_LISTS, STORAGE_KEYS } from './storage-keys.js';
 import { getToday } from './dates.js';
 
-/**
- * Check if a specific date has any practice completed
- */
-export function isDayComplete(date, kaizenData, gamanData) {
-  if (kaizenData?.habits?.some(h => h.completedDates?.includes(date))) return true;
-  if (gamanData?.challenges?.some(c => c.completedDates?.includes(date))) return true;
-  if (safeReadArray(STORAGE_KEYS.wabisabi, 'entries').some(e => e.date === date)) return true;
-  if (safeReadArray(STORAGE_KEYS.mononoaware, 'entries').some(e => e.date === date)) return true;
-  if (safeReadArray(STORAGE_KEYS.shinrin, 'walks').some(w => w.date === date)) return true;
-  if (safeReadArray(STORAGE_KEYS.ma, 'sessions').some(s => s.date === date)) return true;
-  if (safeReadArray(STORAGE_KEYS.ikigai, 'reflections').some(r => r.date === date)) return true;
-  if (safeReadArray(STORAGE_KEYS.hansei, 'reflections').some(r => r.date === date)) return true;
-  return false;
+export function isPracticeComplete(id, date, data = readJson(STORAGE_KEYS[id], null)) {
+  const records = data?.[PRACTICE_LISTS[id]];
+  if (!Array.isArray(records)) return false;
+  if (id === 'kaizen' || id === 'gaman') {
+    return records.some(record => record?.completedDates?.includes(date));
+  }
+  return records.some(record => record?.date === date);
 }
 
-/**
- * Calculate the current streak of consecutive days with at least one practice
- */
-export function calculateStreak(kaizenData, gamanData) {
+export function countPractices(date, data) {
+  return allPractices.filter(({ id }) => isPracticeComplete(id, date, data && (data[id] ?? null))).length;
+}
+
+export function calculateStreak(today = getToday()) {
   let count = 0;
-  let date = new Date();
-  for (let i = 0; i < 400; i++) {
-    const d = date.toISOString().split('T')[0];
-    if (isDayComplete(d, kaizenData, gamanData)) {
+  const date = new Date(today + 'T12:00:00');
+  for (let offset = 0; offset < 400; offset++) {
+    if (allPractices.some(({ id }) => isPracticeComplete(id, getToday(date)))) {
       count++;
-    } else if (i > 0) {
+    } else if (offset > 0) {
       break;
     }
     date.setDate(date.getDate() - 1);
@@ -35,32 +30,12 @@ export function calculateStreak(kaizenData, gamanData) {
   return count;
 }
 
-/**
- * Count completed practices for today
- */
-export function countTodayPractices(kaizenData, gamanData) {
-  const today = getToday();
-  let count = 0;
-  if (kaizenData?.habits?.some(h => h.completedDates?.includes(today))) count++;
-  if (gamanData?.challenges?.some(c => c.completedDates?.includes(today))) count++;
-  if (safeReadArray(STORAGE_KEYS.wabisabi, 'entries').some(e => e.date === today)) count++;
-  if (safeReadArray(STORAGE_KEYS.mononoaware, 'entries').some(e => e.date === today)) count++;
-  if (safeReadArray(STORAGE_KEYS.shinrin, 'walks').some(w => w.date === today)) count++;
-  if (safeReadArray(STORAGE_KEYS.ma, 'sessions').some(s => s.date === today)) count++;
-  if (safeReadArray(STORAGE_KEYS.ikigai, 'reflections').some(r => r.date === today)) count++;
-  if (safeReadArray(STORAGE_KEYS.hansei, 'reflections').some(r => r.date === today)) count++;
-  return count;
-}
-
-/**
- * Calculate streak for a single habit
- */
-export function getHabitStreak(habit) {
+export function getHabitStreak(habit, today = getToday()) {
   let streak = 0;
-  let date = new Date();
-  while (habit.completedDates?.includes(date.toISOString().split('T')[0])) {
+  const day = new Date(today + 'T12:00:00');
+  while (habit.completedDates?.includes(getToday(day))) {
     streak++;
-    date.setDate(date.getDate() - 1);
+    day.setDate(day.getDate() - 1);
   }
   return streak;
 }

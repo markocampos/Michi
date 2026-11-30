@@ -23,6 +23,7 @@
             </label>
             <label for="went-well-input" class="sr-only">What went well today</label>
             <textarea
+          :disabled="saving"
               ref="inputRef"
               id="went-well-input"
               v-model="wentWell"
@@ -38,6 +39,7 @@
             </label>
             <label for="to-improve-input" class="sr-only">What could be improved</label>
             <textarea
+          :disabled="saving"
               id="to-improve-input"
               v-model="toImprove"
               placeholder="What challenges did you face? What would you do differently?"
@@ -52,6 +54,7 @@
             </label>
             <label for="learned-input" class="sr-only">What did I learn</label>
             <textarea
+          :disabled="saving"
               id="learned-input"
               v-model="learned"
               placeholder="Any insights, realizations, or knowledge gained..."
@@ -63,7 +66,7 @@
         <div class="flex gap-3 mt-4">
           <button
             @click="save"
-            :disabled="!wentWell.trim() && !toImprove.trim() && !learned.trim()"
+            :disabled="saving || !wentWell.trim() && !toImprove.trim() && !learned.trim()"
             class="w-full py-3 rounded-xl bg-forest text-white font-medium disabled:opacity-40 hover:bg-forest-dark transition-colors"
           >
             Save Reflection
@@ -109,11 +112,13 @@
 import DailyPrompt from '../components/DailyPrompt.vue';
 import { ref, computed, onMounted, nextTick } from 'vue';
 import { Icon } from '@iconify/vue';
-import { useStorage } from '../composables/useStorage.js';
+import { usePracticeStorage } from '../composables/useStorage.js';
+import { useToday } from '../composables/useToday.js';
+import { getLastNDays, getToday } from '../utils/dates.js';
 import { useToast } from '../composables/useToast.js';
 import { triggerHaptic } from '../utils/haptics.js';
 
-const data = useStorage('michi_hansei', { reflections: [] });
+const { data, saving, save: savePractice } = usePracticeStorage('hansei');
 const { showToast } = useToast();
 const wentWell = ref('');
 const toImprove = ref('');
@@ -135,18 +140,18 @@ onMounted(() => {
   focusAndScroll();
 });
 
-function save() {
+async function save() {
   if (!wentWell.value.trim() && !toImprove.value.trim() && !learned.value.trim()) return;
   
   const reflectionData = {
     id: Date.now(),
-    date: new Date().toISOString().split('T')[0],
+    date: getToday(),
     wentWell: wentWell.value.trim(),
     toImprove: toImprove.value.trim(),
     learned: learned.value.trim(),
   };
 
-  data.value.reflections.unshift(reflectionData);
+  if (!await savePractice(draft => draft.reflections.unshift(reflectionData))) return;
   lastReflection.value = reflectionData;
   
   wentWell.value = '';
@@ -174,21 +179,18 @@ function formatDate(dateStr) {
   }
 }
 
+const today = useToday();
 const thisWeekCount = computed(() => {
-  const now = new Date();
-  const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-  return data.value.reflections.filter(r => {
-    const d = new Date(r.date + 'T00:00:00');
-    return d >= weekAgo;
-  }).length;
+  const dates = getLastNDays(7, today.value);
+  return data.value.reflections.filter(reflection => dates.includes(reflection.date)).length;
 });
 
 const currentStreak = computed(() => {
   let count = 0;
-  let date = new Date();
+  const date = new Date(today.value + 'T12:00:00');
   const dates = data.value.reflections.map(r => r.date);
   for (let i = 0; i < 365; i++) {
-    const d = date.toISOString().split('T')[0];
+    const d = getToday(date);
     if (dates.includes(d)) {
       count++;
     } else if (i > 0) {

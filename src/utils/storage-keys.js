@@ -19,3 +19,15 @@ export const STORAGE_KEYS = {
 export function getStorageKey(practiceId) {
   return STORAGE_KEYS[practiceId] || `michi_${practiceId}`;
 }
+
+export const PRACTICE_LISTS = {
+  ikigai: 'reflections',
+  wabisabi: 'entries',
+  ma: 'sessions',
+  kaizen: 'habits',
+  shinrin: 'walks',
+  gaman: 'challenges',
+  hansei: 'reflections',
+  mononoaware: 'entries',
+  oubaitori: 'entries',
+};

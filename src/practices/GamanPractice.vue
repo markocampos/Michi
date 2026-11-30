@@ -22,7 +22,7 @@
           </div>
           <p class="text-sm text-muted mb-3">{{ c.description }}</p>
           <button
-            @click="joinChallenge(c)"
+            @click="joinChallenge(c)" :disabled="saving"
             :aria-label="`Commit to ${c.name} for ${c.days} days`"
             class="w-full py-2 bg-forest text-white rounded-lg text-sm font-medium hover:bg-forest-dark transition-colors"
           >
@@ -59,7 +59,7 @@
 
           <div class="flex items-center gap-3">
             <button
-              @click="toggleDay(c)"
+              @click="toggleDay(c)" :disabled="saving"
               :aria-label="isCompletedToday(c) ? 'Mark today as incomplete' : 'Mark today as complete'"
               :aria-pressed="isCompletedToday(c)"
               class="flex-1 py-3 rounded-xl font-medium transition-all flex items-center justify-center gap-2"
@@ -95,7 +95,7 @@
             <span class="text-xs text-forest">{{ c.days }} days</span>
           </div>
           <button
-            @click="joinChallenge(c)"
+            @click="joinChallenge(c)" :disabled="saving"
             class="w-full py-2 bg-forest text-white rounded-lg text-sm font-medium hover:bg-forest-dark transition-colors"
           >
             Commit
@@ -119,13 +119,15 @@ import DailyPrompt from '../components/DailyPrompt.vue';
 import { ref, computed } from 'vue';
 import { Icon } from '@iconify/vue';
 import { gamanChallenges } from '../data/prompts.js';
-import { useStorage } from '../composables/useStorage.js';
+import { usePracticeStorage } from '../composables/useStorage.js';
+import { useToday } from '../composables/useToday.js';
+import { getToday } from '../utils/dates.js';
 import { useToast } from '../composables/useToast.js';
 import { triggerHaptic } from '../utils/haptics.js';
 
-const data = useStorage('michi_gaman', { challenges: [] });
+const { data, saving, save } = usePracticeStorage('gaman');
 const { showToast } = useToast();
-const today = new Date().toISOString().split('T')[0];
+const today = useToday();
 const showAvailable = ref(false);
 
 const activeChallenges = computed(() =>
@@ -140,38 +142,44 @@ const availableChallenges = computed(() =>
   gamanChallenges.filter(c => !data.value.challenges.some(ch => ch.challengeId === c.id))
 );
 
-function joinChallenge(c) {
-  data.value.challenges.push({
+async function joinChallenge(c) {
+  const challenge = {
     id: Date.now(),
     challengeId: c.id,
     name: c.name,
     jp: c.jp,
     goalDays: c.days,
-    startDate: today,
+    startDate: getToday(),
     completedDates: [],
     status: 'active',
-  });
+  };
+  if (!await save(draft => draft.challenges.push(challenge))) return;
   showAvailable.value = false;
   showToast(`Committed to ${c.name}`, 'success');
   triggerHaptic();
 }
 
-function toggleDay(c) {
-  const i = c.completedDates.indexOf(today);
-  if (i === -1) {
-    c.completedDates.push(today);
+async function toggleDay(challenge) {
+  const date = getToday();
+  let completed = false;
+  const saved = await save(draft => {
+    const entry = draft.challenges.find(item => item.id === challenge.id);
+    if (!entry || entry.status !== 'active') return;
+    completed = !entry.completedDates.includes(date);
+    entry.completedDates = completed
+      ? [...entry.completedDates, date]
+      : entry.completedDates.filter(day => day !== date);
+    if (entry.completedDates.length >= entry.goalDays) entry.status = 'completed';
+  });
+
+  if (saved && completed) {
     showToast('Gaman practiced', 'success');
     triggerHaptic();
-    if (c.completedDates.length >= c.goalDays) {
-      c.status = 'completed';
-    }
-  } else {
-    c.completedDates.splice(i, 1);
   }
 }
 
 function isCompletedToday(c) {
-  return c.completedDates.includes(today);
+  return c.completedDates.includes(today.value);
 }
 
 function getEncouragement(c) {

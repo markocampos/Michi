@@ -14,12 +14,13 @@
         ref="inputRef"
         id="new-habit-input"
         v-model="newHabit"
+          :disabled="saving"
         placeholder="e.g., Drink water, Stretch, Read 1 page"
         class="w-full p-3 border border-gray-200/50 bg-white/50 rounded-xl text-charcoal focus:outline-none focus:border-forest transition-colors mb-3"
         @keyup.enter="addHabit"
       />
       <div class="flex gap-3">
-        <button @click="addHabit" :disabled="!newHabit.trim()" class="w-full py-2 rounded-xl bg-forest text-white font-medium disabled:opacity-40 hover:bg-forest-dark transition-colors">Add Habit</button>
+        <button @click="addHabit" :disabled="saving || !newHabit.trim()" class="w-full py-2 rounded-xl bg-forest text-white font-medium disabled:opacity-40 hover:bg-forest-dark transition-colors">Add Habit</button>
       </div>
     </div>
 
@@ -28,10 +29,11 @@
         <div class="flex items-center justify-between mb-3">
           <div>
             <h3 class="font-medium text-charcoal">{{ habit.name }}</h3>
-            <p class="text-xs text-muted">{{ getHabitStreak(habit) }} day streak</p>
+            <p class="text-xs text-muted">{{ getHabitStreak(habit, today) }} day streak</p>
           </div>
           <button
             @click="removeHabit(habit.id)"
+            :disabled="saving"
             :aria-label="`Remove habit: ${habit.name}`"
             class="text-xs text-torii/60 hover:text-torii transition-colors"
           >
@@ -42,6 +44,7 @@
         <div class="flex items-center gap-2">
           <button
             @click="toggleHabit(habit)"
+            :disabled="saving"
             :aria-label="isCompletedToday(habit) ? `Mark ${habit.name} as incomplete` : `Mark ${habit.name} as complete`"
             :aria-pressed="isCompletedToday(habit)"
             class="w-11 h-11 flex-shrink-0 rounded-xl flex items-center justify-center transition-all"
@@ -73,18 +76,19 @@
 import DailyPrompt from '../components/DailyPrompt.vue';
 import { ref, computed, onMounted, nextTick } from 'vue';
 import { Icon } from '@iconify/vue';
-import { useStorage } from '../composables/useStorage.js';
+import { usePracticeStorage } from '../composables/useStorage.js';
 import { useToast } from '../composables/useToast.js';
 import { triggerHaptic } from '../utils/haptics.js';
 import { getToday, getLastNDays, getWeekdayLabel } from '../utils/dates.js';
+import { useToday } from '../composables/useToday.js';
 import { getHabitStreak } from '../utils/streaks.js';
 
-const data = useStorage('michi_kaizen', { habits: [] });
+const { data, saving, save } = usePracticeStorage('kaizen');
 const { showToast } = useToast();
 const newHabit = ref('');
 const inputRef = ref(null);
 
-const today = getToday();
+const today = useToday();
 
 function focusAndScroll() {
   if (inputRef.value) {
@@ -100,20 +104,21 @@ onMounted(() => {
 });
 
 const last7Days = computed(() => {
-  return getLastNDays(7).map(date => ({
+  return getLastNDays(7, today.value).map(date => ({
     date,
     label: getWeekdayLabel(date),
   }));
 });
 
-function addHabit() {
+async function addHabit() {
   if (!newHabit.value.trim()) return;
-  data.value.habits.push({
+  const habit = {
     id: Date.now(),
     name: newHabit.value.trim(),
-    startDate: today,
+    startDate: getToday(),
     completedDates: [],
-  });
+  };
+  if (!await save(draft => draft.habits.push(habit))) return;
   newHabit.value = '';
   showToast('Habit added', 'success');
   triggerHaptic();
@@ -123,22 +128,30 @@ function addHabit() {
 }
 
 function removeHabit(id) {
-  const i = data.value.habits.findIndex(h => h.id === id);
-  if (i !== -1) data.value.habits.splice(i, 1);
+  return save(draft => {
+    draft.habits = draft.habits.filter(habit => habit.id !== id);
+  });
 }
 
-function toggleHabit(habit) {
-  const i = habit.completedDates.indexOf(today);
-  if (i === -1) {
-    habit.completedDates.push(today);
+async function toggleHabit(habit) {
+  const date = getToday();
+  let completed = false;
+  const saved = await save(draft => {
+    const entry = draft.habits.find(item => item.id === habit.id);
+    if (!entry) return;
+    completed = !entry.completedDates.includes(date);
+    entry.completedDates = completed
+      ? [...entry.completedDates, date]
+      : entry.completedDates.filter(day => day !== date);
+  });
+
+  if (saved && completed) {
     showToast('Habit completed', 'success');
     triggerHaptic();
-  } else {
-    habit.completedDates.splice(i, 1);
   }
 }
 
 function isCompletedToday(habit) {
-  return habit.completedDates.includes(today);
+  return habit.completedDates.includes(today.value);
 }
 </script>

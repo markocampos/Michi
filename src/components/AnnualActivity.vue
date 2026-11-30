@@ -87,8 +87,9 @@
 
 <script setup>
 import { computed, ref } from 'vue';
-import { readJson } from '../composables/useStorage.js';
-import { STORAGE_KEYS } from '../utils/storage-keys.js';
+import { useToday } from '../composables/useToday.js';
+import { getToday } from '../utils/dates.js';
+import { countPractices } from '../utils/streaks.js';
 
 const scrollEl = ref(null);
 
@@ -100,20 +101,12 @@ const legendColors = [
   'bg-gray-200/70', 'bg-forest/25', 'bg-forest/50', 'bg-forest/75', 'bg-forest'
 ];
 
-const maData          = readJson(STORAGE_KEYS.ma,          { sessions:    [] });
-const shinrinData     = readJson(STORAGE_KEYS.shinrin,     { walks:       [] });
-const wabisabiData    = readJson(STORAGE_KEYS.wabisabi,    { entries:     [] });
-const mononoawareData = readJson(STORAGE_KEYS.mononoaware, { entries:     [] });
-const ikigaiData      = readJson(STORAGE_KEYS.ikigai,      { reflections: [] });
-const hanseiData      = readJson(STORAGE_KEYS.hansei,      { reflections: [] });
-const kaizenData      = readJson(STORAGE_KEYS.kaizen,      { habits:      [] });
-const gamanData       = readJson(STORAGE_KEYS.gaman,       { challenges:  [] });
+const today = useToday();
 
 const calendarGrid = computed(() => {
   const weeks = [];
-  const today    = new Date();
-  const todayStr = today.toISOString().split('T')[0];
-  const year     = today.getFullYear();
+  const todayStr = today.value;
+  const year = Number(todayStr.slice(0, 4));
 
   const jan1  = new Date(year, 0, 1);
   const start = new Date(jan1);
@@ -129,19 +122,9 @@ const calendarGrid = computed(() => {
   for (let w = 0; w < totalWeeks; w++) {
     const week = [];
     for (let d = 0; d < 7; d++) {
-      const dateStr  = cur.toISOString().split('T')[0];
+      const dateStr  = getToday(cur);
       const isFuture = dateStr > todayStr;
-      let count = 0;
-      if (!isFuture) {
-        if ((maData.sessions        || []).some(s => s.date === dateStr)) count++;
-        if ((shinrinData.walks      || []).some(x => x.date === dateStr)) count++;
-        if ((wabisabiData.entries   || []).some(x => x.date === dateStr)) count++;
-        if ((mononoawareData.entries|| []).some(x => x.date === dateStr)) count++;
-        if ((ikigaiData.reflections || []).some(x => x.date === dateStr)) count++;
-        if ((hanseiData.reflections || []).some(x => x.date === dateStr)) count++;
-        if ((kaizenData.habits      || []).some(h => h.completedDates?.includes(dateStr))) count++;
-        if ((gamanData.challenges   || []).some(c => c.completedDates?.includes(dateStr))) count++;
-      }
+      const count = isFuture ? 0 : countPractices(dateStr);
       week.push({ date: dateStr, count, isFuture, month: cur.getMonth(), year: cur.getFullYear() });
       cur.setDate(cur.getDate() + 1);
     }
@@ -156,7 +139,7 @@ const totalYearlyPractices = computed(() =>
 
 const months = computed(() => {
   const names = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const year  = new Date().getFullYear();
+  const year  = Number(today.value.slice(0, 4));
   const result = [];
   let curMonth = -1, curWeeks = 0;
 

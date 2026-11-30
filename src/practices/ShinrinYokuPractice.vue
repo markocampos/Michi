@@ -56,6 +56,7 @@
             </label>
             <label :for="`sense-${sense.id}`" class="sr-only">{{ sense.name }} notes</label>
             <input
+              :disabled="saving"
               :id="`sense-${sense.id}`"
               v-model="notes[sense.id]"
               :placeholder="sense.prompt"
@@ -65,6 +66,7 @@
         </div>
         <button
           @click="saveWalk"
+          :disabled="saving"
           class="w-full py-3 mt-4 bg-forest text-white rounded-xl font-medium hover:bg-forest-dark transition-colors"
         >
           Save Walk
@@ -106,13 +108,14 @@ import DailyPrompt from '../components/DailyPrompt.vue';
 import { ref, reactive } from 'vue';
 import { Icon } from '@iconify/vue';
 import { useTimer } from '../composables/useTimer.js';
-import { useStorage } from '../composables/useStorage.js';
+import { usePracticeStorage } from '../composables/useStorage.js';
+import { getToday } from '../utils/dates.js';
 import { useToast } from '../composables/useToast.js';
 import { triggerHaptic } from '../utils/haptics.js';
 import { startForestAmbient, stopForestAmbient } from '../utils/audio.js';
 
 const { isRunning, elapsed, formattedTime, start, stop, reset } = useTimer();
-const data = useStorage('michi_shinrin', { walks: [] });
+const { saving, save: savePractice } = usePracticeStorage('shinrin');
 const { showToast } = useToast();
 
 const walkActive = ref(false);
@@ -141,15 +144,15 @@ function endWalk() {
   showNotes.value = true;
 }
 
-function saveWalk() {
+async function saveWalk() {
   const walkData = {
     id: Date.now(),
-    date: new Date().toISOString().split('T')[0],
+    date: getToday(),
     duration: elapsed.value,
     sensoryNotes: { ...notes },
   };
 
-  data.value.walks.unshift(walkData);
+  if (!await savePractice(draft => draft.walks.unshift(walkData))) return;
   lastWalk.value = walkData;
 
   showNotes.value = false;

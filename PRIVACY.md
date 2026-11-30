@@ -13,15 +13,15 @@ Michi is designed to be a deeply personal and private space. **We do not collect
 Everything you write in the App stays strictly on your device.
 
 ## 2. Local Storage
-All your data—including your journal entries, meditation logs, habit streaks, and settings—is stored **100% locally** on your device using local databases (SQLite/SharedPreferences). If you uninstall the app without making a backup, your data will be permanently deleted by the operating system.
+All your data—including your journal entries, meditation logs, habit streaks, and settings—is stored **100% locally** on your device using SQLite on Android, IndexedDB on the web, and local browser storage for preferences. If you uninstall the app without making a backup, your data will be permanently deleted by the operating system.
 
 ## 3. Device Permissions
 Michi requests specific device permissions strictly to enable core functionality:
-- **Storage Permissions (Read/Write External Storage)**: This is required exclusively for the "Auto-Backup" feature, which saves an encrypted-style backup file of your journal data directly to your device's public `Documents` folder so that it survives app uninstalls. We never read files outside of what the App creates.
-- **Notifications**: Required to send you daily reminders to complete your practices. These are scheduled locally on your device and do not rely on a server.
+- **Backup files**: You can export or import a JSON backup from Settings. Exported backups contain readable practice data. The app reads the file you select for import.
+- **Notifications**: Required to send you daily reminders to complete your practices. Android schedules reminders on your device. Browser reminders run while Michi is open.
 
 ## 4. Security (PIN Lock)
-Michi offers an optional 4-digit PIN lock to protect your journal entries from physical intruders who might have access to your unlocked phone. This PIN is hashed and verified locally; it cannot be recovered by the developer if forgotten.
+Michi offers an optional 4-digit PIN lock to protect your journal entries from physical intruders who might have access to your unlocked phone. Michi hashes and verifies the PIN on the device. The PIN controls access in the app. Stored practice data and backups remain readable by anyone with access to those files.
 
 ## 5. Changes to This Privacy Policy
 We may update this Privacy Policy from time to time. If we make significant changes, we will notify you by updating the "Last Updated" date at the top of this policy and mentioning the change in the App's release notes.

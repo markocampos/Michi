@@ -27,6 +27,7 @@
         <p class="text-sm text-muted mb-4">{{ prompts[currentStep].subtitle }}</p>
         <label :for="`ikigai-step-${currentStep}`" class="sr-only">{{ prompts[currentStep].title }}</label>
         <textarea
+          :disabled="saving"
           ref="inputRef"
           :id="`ikigai-step-${currentStep}`"
           v-model="answers[currentStep]"
@@ -39,6 +40,7 @@
         <button
           v-if="currentStep > 0"
           @click="prevStep"
+          :disabled="saving"
           aria-label="Go to previous step"
           class="flex-1 py-3 rounded-xl border border-gray-200 text-muted font-medium hover:bg-gray-50 transition-colors"
         >
@@ -46,6 +48,7 @@
         </button>
         <button
           @click="nextStep"
+          :disabled="saving"
           :aria-label="currentStep === prompts.length - 1 ? 'Complete reflection' : 'Go to next step'"
           class="flex-1 py-3 rounded-xl bg-forest text-white font-medium hover:bg-forest-dark transition-colors"
         >
@@ -81,7 +84,8 @@ import DailyPrompt from '../components/DailyPrompt.vue';
 import { ref, reactive, onMounted, nextTick } from 'vue';
 import { Icon } from '@iconify/vue';
 import { ikigaiPrompts } from '../data/prompts.js';
-import { useStorage } from '../composables/useStorage.js';
+import { usePracticeStorage } from '../composables/useStorage.js';
+import { getToday } from '../utils/dates.js';
 import { useToast } from '../composables/useToast.js';
 import { triggerHaptic } from '../utils/haptics.js';
 
@@ -90,7 +94,7 @@ const { showToast } = useToast();
 const currentStep = ref(0);
 const answers = reactive(['', '', '', '']);
 const showSummary = ref(false);
-const data = useStorage('michi_ikigai', { reflections: [] });
+const { saving, save: savePractice } = usePracticeStorage('ikigai');
 const inputRef = ref(null);
 
 function focusAndScroll() {
@@ -115,7 +119,6 @@ function nextStep() {
     });
   } else {
     saveReflection();
-    showSummary.value = true;
   }
 }
 
@@ -128,16 +131,17 @@ function prevStep() {
   }
 }
 
-function saveReflection() {
-  data.value.reflections.unshift({
+async function saveReflection() {
+  if (!await savePractice(draft => draft.reflections.unshift({
     id: Date.now(),
-    date: new Date().toISOString().split('T')[0],
+    date: getToday(),
     love: answers[0],
     goodAt: answers[1],
     worldNeeds: answers[2],
     paidFor: answers[3],
     insight: answers.filter(a => a).join(' | '),
-  });
+  }))) return;
+  showSummary.value = true;
   showToast('Ikigai reflection saved', 'success');
   triggerHaptic();
 }

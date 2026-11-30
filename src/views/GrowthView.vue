@@ -401,7 +401,7 @@
             <span class="text-[10px] text-muted">{{ habit.completedDates?.length || 0 }} days done</span>
             <div class="flex items-center gap-0.5">
               <Icon icon="lucide:flame" class="w-3 h-3 text-forest" />
-              <span class="text-[10px] font-bold text-forest">{{ getHabitStreak(habit) }}d streak</span>
+              <span class="text-[10px] font-bold text-forest">{{ getHabitStreak(habit, today) }}d streak</span>
             </div>
           </div>
         </div>
@@ -520,40 +520,42 @@ import XpInfoModal from '../components/XpInfoModal.vue';
 import TrendLineChart from '../components/TrendLineChart.vue';
 import { readJson } from '../composables/useStorage.js';
 import levelsData from '../utils/levels.json';
-import { calculateStreak, getHabitStreak } from '../utils/streaks.js';
-import { getLastNDays } from '../utils/dates.js';
+import { calculateStreak, countPractices, getHabitStreak } from '../utils/streaks.js';
+import { getLastNDays, getToday } from '../utils/dates.js';
+import { useToday } from '../composables/useToday.js';
 import { STORAGE_KEYS } from '../utils/storage-keys.js';
 const showXpModal = ref(false);
+const today = useToday();
 
-const maData = readJson(STORAGE_KEYS.ma, { sessions: [] });
-const shinrinData = readJson(STORAGE_KEYS.shinrin, { walks: [] });
-const wabisabiData = readJson(STORAGE_KEYS.wabisabi, { entries: [] });
-const mononoawareData = readJson(STORAGE_KEYS.mononoaware, { entries: [] });
-const ikigaiData = readJson(STORAGE_KEYS.ikigai, { reflections: [] });
-const hanseiData = readJson(STORAGE_KEYS.hansei, { reflections: [] });
-const kaizenData = readJson(STORAGE_KEYS.kaizen, { habits: [] });
-const gamanData = readJson(STORAGE_KEYS.gaman, { challenges: [] });
-const oubaitoriData = readJson(STORAGE_KEYS.oubaitori, { entries: [] });
+const maData = computed(() => readJson(STORAGE_KEYS.ma, { sessions: [] }));
+const shinrinData = computed(() => readJson(STORAGE_KEYS.shinrin, { walks: [] }));
+const wabisabiData = computed(() => readJson(STORAGE_KEYS.wabisabi, { entries: [] }));
+const mononoawareData = computed(() => readJson(STORAGE_KEYS.mononoaware, { entries: [] }));
+const ikigaiData = computed(() => readJson(STORAGE_KEYS.ikigai, { reflections: [] }));
+const hanseiData = computed(() => readJson(STORAGE_KEYS.hansei, { reflections: [] }));
+const kaizenData = computed(() => readJson(STORAGE_KEYS.kaizen, { habits: [] }));
+const gamanData = computed(() => readJson(STORAGE_KEYS.gaman, { challenges: [] }));
+const oubaitoriData = computed(() => readJson(STORAGE_KEYS.oubaitori, { entries: [] }));
 
 // --- Stats ---
 const totalMeditationMin = computed(() => {
-  const sessions = maData.sessions || [];
+  const sessions = maData.value.sessions || [];
   const totalSeconds = sessions.reduce((s, x) => s + (x.duration || 0), 0);
   return Math.round(totalSeconds / 60);
 });
-const totalWalks = computed(() => (shinrinData.walks || []).length);
+const totalWalks = computed(() => (shinrinData.value.walks || []).length);
 const totalEntries = computed(() =>
-  (wabisabiData.entries || []).length +
-  (mononoawareData.entries || []).length +
-  (ikigaiData.reflections || []).length +
-  (hanseiData.reflections || []).length +
-  (oubaitoriData.entries || []).length
+  (wabisabiData.value.entries || []).length +
+  (mononoawareData.value.entries || []).length +
+  (ikigaiData.value.reflections || []).length +
+  (hanseiData.value.reflections || []).length +
+  (oubaitoriData.value.entries || []).length
 );
-const currentStreak = computed(() => calculateStreak(kaizenData, gamanData));
+const currentStreak = computed(() => calculateStreak(today.value));
 
 // --- Shinrin total min ---
 const shinrinTotalMin = computed(() => {
-  const walks = shinrinData.walks || [];
+  const walks = shinrinData.value.walks || [];
   const totalSeconds = walks.reduce((sum, w) => sum + (w.duration || 0), 0);
   return Math.round(totalSeconds / 60);
 });
@@ -607,34 +609,21 @@ const showMonthModal = ref(false);
 function getDays(numDays) {
   const days = [];
   
-  const today = new Date();
-  const todayStr = today.toISOString().split('T')[0];
+  const todayStr = today.value;
+  const day = new Date(todayStr + 'T12:00:00');
   
   // Find the upcoming Saturday to ensure grid aligns correctly ending on a Saturday
-  const upcomingSaturday = new Date(today);
+  const upcomingSaturday = new Date(day);
   upcomingSaturday.setDate(upcomingSaturday.getDate() + (6 - upcomingSaturday.getDay()));
 
   for (let i = numDays - 1; i >= 0; i--) {
     const d = new Date(upcomingSaturday);
     d.setDate(d.getDate() - i);
-    const dateStr = d.toISOString().split('T')[0];
+    const dateStr = getToday(d);
     const dayOfMonth = d.getDate();
     
     const isFuture = dateStr > todayStr;
-    let count = 0;
-    
-    if (!isFuture) {
-      if ((maData.sessions || []).some(s => s.date === dateStr)) count++;
-      if ((shinrinData.walks || []).some(w => w.date === dateStr)) count++;
-      if ((wabisabiData.entries || []).some(e => e.date === dateStr)) count++;
-      if ((mononoawareData.entries || []).some(e => e.date === dateStr)) count++;
-      if ((oubaitoriData.entries || []).some(e => e.date === dateStr)) count++;
-      if ((ikigaiData.reflections || []).some(r => r.date === dateStr)) count++;
-      if ((hanseiData.reflections || []).some(r => r.date === dateStr)) count++;
-      if ((kaizenData.habits || []).some(h => h.completedDates?.includes(dateStr))) count++;
-      if ((gamanData.challenges || []).some(c => c.completedDates?.includes(dateStr))) count++;
-    }
-    
+    const count = isFuture ? 0 : countPractices(dateStr);
     days.push({ date: dateStr, count, isFuture, dayOfMonth });
   }
   return days;
@@ -659,31 +648,8 @@ onUnmounted(() => {
 
 // --- Weekly Trend ---
 const weeklyTrend = computed(() => {
-  let thisWeek = 0;
-  let lastWeek = 0;
-  
-  const d = new Date();
-  
-  for (let i = 0; i < 14; i++) {
-    const dateStr = d.toISOString().split('T')[0];
-    let count = 0;
-    
-    if ((maData.sessions || []).some(s => s.date === dateStr)) count++;
-    if ((shinrinData.walks || []).some(w => w.date === dateStr)) count++;
-    if ((wabisabiData.entries || []).some(e => e.date === dateStr)) count++;
-    if ((mononoawareData.entries || []).some(e => e.date === dateStr)) count++;
-    if ((oubaitoriData.entries || []).some(e => e.date === dateStr)) count++;
-    if ((ikigaiData.reflections || []).some(r => r.date === dateStr)) count++;
-    if ((hanseiData.reflections || []).some(r => r.date === dateStr)) count++;
-    if ((kaizenData.habits || []).some(h => h.completedDates?.includes(dateStr))) count++;
-    if ((gamanData.challenges || []).some(c => c.completedDates?.includes(dateStr))) count++;
-    
-    if (i < 7) thisWeek += count;
-    else lastWeek += count;
-    
-    d.setDate(d.getDate() - 1);
-  }
-  
-  return thisWeek - lastWeek;
+  const counts = getLastNDays(14, today.value).map(date => countPractices(date));
+  const sum = (total, count) => total + count;
+  return counts.slice(7).reduce(sum, 0) - counts.slice(0, 7).reduce(sum, 0);
 });
 </script>

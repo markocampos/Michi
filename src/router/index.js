@@ -1,4 +1,5 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
+import { isJournalVerified, setJournalVerified } from '../utils/pin.js';
 import HomeView from '../views/HomeView.vue';
 import PracticesView from '../views/PracticesView.vue';
 import JournalView from '../views/JournalView.vue';
@@ -31,8 +32,7 @@ router.beforeEach((to) => {
 
   // Only guard the journal page
   if (to.name === 'journal' && hasPin) {
-    const verified = localStorage.getItem('michi_pin_verified') === 'true';
-    if (!verified) {
+    if (!isJournalVerified()) {
       return { name: 'pin', query: { redirect: '/journal' } };
     }
   }
@@ -44,6 +44,10 @@ router.beforeEach((to) => {
       return { name: 'onboarding' };
     }
   }
+});
+
+router.afterEach((to, from, failure) => {
+  if (!failure && to.name !== 'journal' && from.name === 'journal') setJournalVerified(false);
 });
 
 export default router;

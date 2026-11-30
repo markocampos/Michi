@@ -1,21 +1,13 @@
 import { getLastNDays, getWeekdayLabel } from './dates.js';
+import { countPractices } from './streaks.js';
 
 /**
  * Get practice counts per day for the last N days
  */
-export function getDailyPracticeCounts(data, days = 7) {
-  const dates = getLastNDays(days);
+export function getDailyPracticeCounts(data, days = 7, today) {
+  const dates = getLastNDays(days, today);
   return dates.map(date => {
-    let count = 0;
-    if (data.kaizen?.habits?.some(h => h.completedDates?.includes(date))) count++;
-    if (data.gaman?.challenges?.some(c => c.completedDates?.includes(date))) count++;
-    if (data.wabisabi?.entries?.some(e => e.date === date)) count++;
-    if (data.mononoaware?.entries?.some(e => e.date === date)) count++;
-    if (data.shinrin?.walks?.some(w => w.date === date)) count++;
-    if (data.ma?.sessions?.some(s => s.date === date)) count++;
-    if (data.ikigai?.reflections?.some(r => r.date === date)) count++;
-    if (data.hansei?.reflections?.some(r => r.date === date)) count++;
-    if (data.oubaitori?.entries?.some(e => e.date === date)) count++;
+    const count = countPractices(date, data);
     return { date, count, label: getWeekdayLabel(date) };
   });
 }
@@ -23,8 +15,8 @@ export function getDailyPracticeCounts(data, days = 7) {
 /**
  * Get meditation minutes per day for the last N days
  */
-export function getMeditationMinutes(data, days = 30) {
-  const dates = getLastNDays(days);
+export function getMeditationMinutes(data, days = 30, today) {
+  const dates = getLastNDays(days, today);
   return dates.map(date => {
     const sessions = data.ma?.sessions?.filter(s => s.date === date) || [];
     const totalSeconds = sessions.reduce((sum, s) => sum + (s.duration || 0), 0);
@@ -93,8 +85,8 @@ export function getMonthlyComparison(data) {
 /**
  * Calculate simulated wellbeing/mood score per day
  */
-export function getWellbeingScore(data, days = 30) {
-  const dates = getLastNDays(days);
+export function getWellbeingScore(data, days = 30, today) {
+  const dates = getLastNDays(days, today);
   return dates.map(date => {
     let score = 50; // baseline mood
     if ((data.ma?.sessions || []).some(s => s.date === date)) score += 15;

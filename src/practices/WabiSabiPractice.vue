@@ -14,6 +14,7 @@
         <p class="text-sm text-forest mb-3">{{ currentPrompt }}</p>
         <label for="wabisabi-entry" class="sr-only">Write about an imperfection you embrace today</label>
         <textarea
+          :disabled="saving"
           ref="inputRef"
           id="wabisabi-entry"
           v-model="newText"
@@ -23,15 +24,16 @@
         <!-- Image Preview -->
         <div v-if="newPhoto" class="relative mt-3">
           <img :src="newPhoto" class="w-full h-48 object-cover rounded-xl shadow-sm border border-gray-100" />
-          <button @click="clearPhoto" aria-label="Remove attached photo" class="absolute top-2 right-2 p-1.5 bg-black/50 hover:bg-black/70 text-white rounded-full transition-colors backdrop-blur-sm">
+          <button @click="clearPhoto" :disabled="saving || readingPhoto" aria-label="Remove attached photo" class="absolute top-2 right-2 p-1.5 bg-black/50 hover:bg-black/70 text-white rounded-full transition-colors backdrop-blur-sm">
             <Icon icon="lucide:x" class="w-4 h-4" />
           </button>
         </div>
 
         <div class="flex gap-3 mt-4">
-          <input type="file" accept="image/*" ref="fileInput" @change="handleFileChange" class="hidden" />
+          <input :disabled="saving" type="file" accept="image/*" ref="fileInput" @change="handleFileChange" class="hidden" />
           <button
             @click="fileInput?.click()"
+            :disabled="saving || readingPhoto"
             class="p-3 bg-white/50 border border-gray-200/50 rounded-xl hover:bg-white/80 transition-colors text-charcoal flex-shrink-0 shadow-sm"
             title="Attach a photo"
             aria-label="Attach a photo"
@@ -40,7 +42,7 @@
           </button>
           <button
             @click="save"
-            :disabled="!newText.trim() && !newPhoto"
+            :disabled="saving || readingPhoto || !newText.trim() && !newPhoto"
             class="flex-1 py-3 rounded-xl bg-forest text-white font-medium disabled:opacity-40 hover:bg-forest-dark transition-colors shadow-sm"
           >
             Save Forever
@@ -77,11 +79,12 @@ import DailyPrompt from '../components/DailyPrompt.vue';
 import { ref, onMounted } from 'vue';
 import { Icon } from '@iconify/vue';
 import { wabisabiPrompts } from '../data/prompts.js';
-import { useStorage } from '../composables/useStorage.js';
+import { usePracticeStorage } from '../composables/useStorage.js';
+import { getToday } from '../utils/dates.js';
 import { useToast } from '../composables/useToast.js';
 import { triggerHaptic } from '../utils/haptics.js';
 
-const data = useStorage('michi_wabisabi', { entries: [] });
+const { saving, save: savePractice } = usePracticeStorage('wabisabi');
 const { showToast } = useToast();
 const newText = ref('');
 const currentPrompt = ref(wabisabiPrompts[Math.floor(Math.random() * wabisabiPrompts.length)]);
@@ -91,16 +94,23 @@ const lastEntryText = ref('');
 const lastPrompt = ref('');
 
 const newPhoto = ref(null);
+const readingPhoto = ref(false);
 const fileInput = ref(null);
 const lastEntryPhoto = ref(null);
 
 function handleFileChange(event) {
   const file = event.target.files[0];
-  if (!file) return;
+  if (!file || readingPhoto.value) return;
+  event.target.value = '';
+  if (!file.type.startsWith('image/')) {
+    showToast('Choose an image file.', 'warning');
+    return;
+  }
+  readingPhoto.value = true;
   const reader = new FileReader();
-  reader.onload = (e) => {
-    newPhoto.value = e.target.result;
-  };
+  reader.onload = () => { newPhoto.value = reader.result; };
+  reader.onerror = () => showToast('Could not read the photo. Try again.', 'error');
+  reader.onloadend = () => { readingPhoto.value = false; };
   reader.readAsDataURL(file);
 }
 
@@ -118,18 +128,18 @@ onMounted(() => {
   }
 });
 
-function save() {
-  if (!newText.value.trim() && !newPhoto.value) return;
+async function save() {
+  if (readingPhoto.value || (!newText.value.trim() && !newPhoto.value)) return;
   const text = newText.value.trim();
   const prompt = currentPrompt.value;
   const photo = newPhoto.value;
 
-  data.value.entries.unshift({
+  if (!await savePractice(draft => draft.entries.unshift({
     id: Date.now(),
-    date: new Date().toISOString().split('T')[0],
+    date: getToday(),
     text: text,
     photo: photo
-  });
+  }))) return;
 
   lastEntryText.value = text;
   lastPrompt.value = prompt;

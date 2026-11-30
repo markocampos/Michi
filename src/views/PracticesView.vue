@@ -61,11 +61,10 @@ import { ref, computed } from 'vue';
 import { Icon } from '@iconify/vue';
 import PracticeCard from '../components/PracticeCard.vue';
 import { allPractices } from '../data/practices.js';
-import { readJson } from '../composables/useStorage.js';
-import { getToday } from '../utils/dates.js';
-import { getStorageKey } from '../utils/storage-keys.js';
+import { useToday } from '../composables/useToday.js';
+import { isPracticeComplete } from '../utils/streaks.js';
 
-const today = getToday();
+const today = useToday();
 const searchQuery = ref('');
 const activeCategory = ref('all');
 
@@ -101,16 +100,6 @@ const filteredPractices = computed(() => {
 });
 
 function isDoneToday(id) {
-  try {
-    const data = readJson(getStorageKey(id), null);
-    if (!data) return false;
-    if (data.entries) return data.entries.some(e => e.date === today);
-    if (data.walks) return data.walks.some(w => w.date === today);
-    if (data.sessions) return data.sessions.some(s => s.date === today);
-    if (data.reflections) return data.reflections.some(r => r.date === today);
-    if (data.habits) return data.habits.some(h => h.completedDates && h.completedDates.includes(today));
-    if (data.challenges) return data.challenges.some(c => c.completedDates && c.completedDates.includes(today));
-    return false;
-  } catch { return false; }
+  return isPracticeComplete(id, today.value);
 }
 </script>

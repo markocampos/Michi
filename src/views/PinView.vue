@@ -86,7 +86,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { Icon } from '@iconify/vue';
-import { readPinHash, verifyPin, writePin } from '../utils/pin.js';
+import { readPinHash, setJournalVerified, verifyPin, writePin } from '../utils/pin.js';
 
 const router = useRouter();
 const route = useRoute();
@@ -213,9 +213,9 @@ async function handlePinComplete() {
     case 'entry':
       if (await verifyPin(currentPin.value, storedPin.value)) {
         handleSuccessfulAttempt();
-        localStorage.setItem('michi_pin_verified', 'true');
-        const redirect = route.query.redirect || '/';
-        router.replace(redirect);
+        const journal = route.query.redirect === '/journal';
+        setJournalVerified(journal);
+        router.replace(journal ? '/journal' : '/');
       } else {
         handleFailedAttempt();
         triggerShake();
@@ -235,7 +235,7 @@ async function handlePinComplete() {
     case 'confirm':
       if (currentPin.value === tempNewPin.value) {
         storedPin.value = await writePin(currentPin.value);
-        localStorage.setItem('michi_pin_verified', 'true');
+        setJournalVerified(false);
         successMsg.value = '✓ PIN set!';
         setTimeout(() => router.replace('/settings'), 700);
       } else {
@@ -271,7 +271,7 @@ async function handlePinComplete() {
     case 'change-confirm':
       if (currentPin.value === tempNewPin.value) {
         storedPin.value = await writePin(currentPin.value);
-        localStorage.setItem('michi_pin_verified', 'true');
+        setJournalVerified(false);
         successMsg.value = '✓ PIN changed!';
         currentPin.value = '';
         setTimeout(() => router.replace('/settings'), 700);

@@ -15,6 +15,7 @@
             Who or what are you comparing yourself to right now?
           </label>
           <textarea
+          :disabled="saving"
             ref="inputRef"
             id="comparison"
             v-model="comparisonText"
@@ -28,6 +29,7 @@
             How are you blooming in your own unique way?
           </label>
           <textarea
+          :disabled="saving"
             id="reframe"
             v-model="reframeText"
             placeholder="I am on my own path, and..."
@@ -37,7 +39,7 @@
 
         <button
           @click="save"
-          :disabled="!comparisonText.trim() && !reframeText.trim()"
+          :disabled="saving || !comparisonText.trim() && !reframeText.trim()"
           class="w-full py-3 mt-2 rounded-xl bg-forest text-white font-medium disabled:opacity-40 hover:bg-forest-dark transition-colors shadow-sm"
         >
           Save Reflection
@@ -73,12 +75,13 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 import { Icon } from '@iconify/vue';
-import { useStorage } from '../composables/useStorage.js';
+import { usePracticeStorage } from '../composables/useStorage.js';
+import { getToday } from '../utils/dates.js';
 import { useToast } from '../composables/useToast.js';
 import { triggerHaptic } from '../utils/haptics.js';
 import DailyPrompt from '../components/DailyPrompt.vue';
 
-const data = useStorage('michi_oubaitori', { entries: [] });
+const { saving, save: savePractice } = usePracticeStorage('oubaitori');
 const { showToast } = useToast();
 
 const comparisonText = ref('');
@@ -89,17 +92,17 @@ const inputRef = ref(null);
 const lastComparison = ref('');
 const lastReframe = ref('');
 
-function save() {
+async function save() {
   if (!comparisonText.value.trim() && !reframeText.value.trim()) return;
 
-  const date = new Date().toISOString().split('T')[0];
+  const date = getToday();
   
-  data.value.entries.unshift({
+  if (!await savePractice(draft => draft.entries.unshift({
     id: Date.now(),
     date,
     comparison: comparisonText.value.trim(),
     reframe: reframeText.value.trim()
-  });
+  }))) return;
 
   lastComparison.value = comparisonText.value.trim();
   lastReframe.value = reframeText.value.trim();

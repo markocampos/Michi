@@ -135,7 +135,7 @@
 | **Responsive UI** | Beautiful layouts for mobile, tablet, and 1440px desktop with a frosted-glass sidebar |
 | **Growth Dashboard** | Dynamic scaling calendar heatmap (Week view on mobile, up to 12-Month view on desktop) |
 | **Daily Reflections** | Over 400 deep philosophical prompts across all 8 practices |
-| **PIN Lock** | Cryptographically hashed 4-digit PIN code for absolute journal privacy |
+| **PIN Lock** | Optional 4-digit PIN for journal access in the app |
 | **Swipe Navigation** | Blazing fast (0.15s) horizontal swipe between tabs on mobile |
 | **Streak Tracking** | Daily streak counter with milestone celebrations (7, 30, 100 days) |
 | **Onboarding** | Guided first-launch experience introducing all 8 Japanese concepts |
@@ -176,7 +176,7 @@
 | Routing | Vue Router 4 |
 | Mobile Runtime | Capacitor 8 |
 | Storage (native) | Capacitor SQLite (`@capacitor-community/sqlite`) |
-| Storage (web) | `localStorage` with reactive sync |
+| Storage (web) | `localStorage` for preferences, IndexedDB for practice history |
 | Target Platform | Android (APK) |
 
 ---
@@ -212,7 +212,7 @@ src/
 │   ├── ProgressRing.vue     # SVG circular progress with glow
 │   └── QuoteCard.vue        # Daily inspirational quote
 ├── composables/
-│   ├── useStorage.js        # Reactive localStorage + SQLite sync
+│   ├── useStorage.js        # Reactive IndexedDB + SQLite storage
 │   ├── useTimer.js          # Meditation timer
 │   ├── useQuote.js          # Daily quote rotation
 │   ├── useNotifications.js  # Web Notifications API
@@ -297,7 +297,7 @@ The APK will be at `android/app/build/outputs/apk/debug/app-debug.apk`
 
 ## Data & Storage
 
-Michi persists your data locally using a reactive global store (`useStorage` composable) that is synced to a local **SQLite database** on Android using `@capacitor-community/sqlite`, with debounced writes for performance.
+Michi stores practice history in **SQLite** on Android and **IndexedDB** on the web. Practice changes appear after storage confirms the write. JSON import replaces the practice histories listed in the confirmation dialog. Export a JSON backup before rolling back to a browser build that predates IndexedDB.
 
 ---
 

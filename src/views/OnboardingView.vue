@@ -5,6 +5,7 @@
       <button
         v-if="currentStep < 3"
         @click="finish"
+        :disabled="settingReminder"
         class="text-sm text-muted hover:text-charcoal transition-colors px-3 py-1"
       >
         Skip
@@ -63,7 +64,8 @@
         </div>
 
         <button
-          @click="saveReminder"
+          @click="saveReminder(false)"
+          :disabled="settingReminder"
           class="text-sm text-muted hover:text-charcoal transition-colors"
         >
           Skip for now
@@ -79,6 +81,7 @@
         <p class="text-sm text-muted mb-8 max-w-xs mx-auto">Start with one practice today. Small steps lead to great change.</p>
         <button
           @click="finish"
+        :disabled="settingReminder"
           class="px-8 py-3 bg-forest text-white rounded-xl font-medium hover:bg-forest-dark transition-colors shadow-lg"
         >
           Begin
@@ -92,6 +95,7 @@
         v-for="i in 4"
         :key="i"
         @click="currentStep = i - 1"
+        :disabled="settingReminder"
         class="w-2 h-2 rounded-full transition-all duration-300"
         :class="currentStep === i - 1 ? 'bg-forest w-6' : 'bg-gray-300'"
         :aria-label="`Go to step ${i}`"
@@ -103,12 +107,14 @@
       <button
         v-if="currentStep > 0"
         @click="currentStep--"
+        :disabled="settingReminder"
         class="flex-1 py-3 rounded-xl border border-gray-200 text-muted font-medium hover:bg-gray-50 transition-colors"
       >
         Back
       </button>
       <button
-        @click="currentStep++"
+        @click="currentStep === 2 ? saveReminder(true) : currentStep++"
+        :disabled="settingReminder"
         class="flex-1 py-3 rounded-xl bg-forest text-white font-medium hover:bg-forest-dark transition-colors"
       >
         {{ currentStep === 0 ? 'Get Started' : currentStep === 2 ? 'Set Reminder' : 'Next' }}
@@ -121,16 +127,33 @@
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
+import { setReminder } from '../composables/useNotifications.js';
+import { useToast } from '../composables/useToast.js';
 import { allPractices } from '../data/practices.js';
 
 const router = useRouter();
 const currentStep = ref(0);
 const reminderTime = ref('09:00');
+const settingReminder = ref(false);
+const { showToast } = useToast();
 const practices = allPractices;
 
-function saveReminder() {
-  localStorage.setItem('michi_reminder_time', reminderTime.value);
-  currentStep.value++;
+async function saveReminder(enabled) {
+  if (settingReminder.value) return;
+  settingReminder.value = true;
+  try {
+    const saved = await setReminder(enabled, enabled ? reminderTime.value : undefined);
+    if (saved) {
+      currentStep.value++;
+    } else {
+      showToast('Allow notifications to set a reminder, or skip this step.', 'warning');
+    }
+  } catch (error) {
+    console.error('Could not set reminder', error);
+    showToast('Could not update your daily reminder.', 'error');
+  } finally {
+    settingReminder.value = false;
+  }
 }
 
 function finish() {

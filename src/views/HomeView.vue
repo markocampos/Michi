@@ -2,7 +2,7 @@
   <div
     class="px-5 pt-12 pb-8 md:px-8 md:pt-14 lg:px-12 lg:pt-16"
   >
-    <CelebrationEffect v-if="completedCount === 8 || milestone" :active="true" />
+    <CelebrationEffect v-if="completedCount === practiceTotal || milestone" :active="true" />
     <div class="mb-8 lg:mb-12">
       <p class="text-sm text-muted mb-1">{{ greeting.jp }}</p>
       <h1 class="text-2xl font-bold text-charcoal lg:text-4xl">{{ greeting.en }}</h1>
@@ -68,7 +68,7 @@
           <ProgressRing :progress="dailyProgress" :size="140">
             <div class="text-center">
               <span class="text-2xl font-bold text-charcoal">{{ completedCount }}</span>
-              <span class="text-sm text-muted block">/ 8</span>
+              <span class="text-sm text-muted block">/ {{ practiceTotal }}</span>
             </div>
           </ProgressRing>
         </div>
@@ -101,7 +101,7 @@
           </div>
         </div>
 
-        <div v-if="completedCount === 8" class="glass rounded-2xl p-5 text-center shadow-sm border border-gray-100/50 mb-6">
+        <div v-if="completedCount === practiceTotal" class="glass rounded-2xl p-5 text-center shadow-sm border border-gray-100/50 mb-6">
           <Icon icon="lucide:party-popper" class="w-10 h-10 text-forest mx-auto mb-2" />
           <p class="font-semibold text-charcoal">All practices complete!</p>
           <p class="text-sm text-muted mt-1">You've walked your full path today.</p>
@@ -112,19 +112,17 @@
 </template>
 
 <script setup>
-import { computed, ref, watch, onMounted, onUnmounted } from 'vue';
-import { App as CapacitorApp } from '@capacitor/app';
+import { computed, ref, watch } from 'vue';
 import { Icon } from '@iconify/vue';
 import ProgressRing from '../components/ProgressRing.vue';
 import QuoteCard from '../components/QuoteCard.vue';
 import CelebrationEffect from '../components/CelebrationEffect.vue';
 import BonsaiWidget from '../components/BonsaiWidget.vue';
 import { useQuote } from '../composables/useQuote.js';
-import { useStorage } from '../composables/useStorage.js';
+import { useToday } from '../composables/useToday.js';
 import { allPractices } from '../data/practices.js';
-import { calculateStreak, countTodayPractices } from '../utils/streaks.js';
-import { getToday, getLastNDays, getWeekdayLabel } from '../utils/dates.js';
-import { readJson } from '../composables/useStorage.js';
+import { calculateStreak, countPractices, isPracticeComplete } from '../utils/streaks.js';
+import { getLastNDays, getWeekdayLabel } from '../utils/dates.js';
 import { useNotifications } from '../composables/useNotifications.js';
 import { APP_VERSION } from '../version.js';
 import { getDailyProverb } from '../data/proverbs.js';
@@ -167,48 +165,15 @@ checkForUpdate();
 const { currentQuote, getGreeting } = useQuote();
 const greeting = getGreeting();
 
-const kaizenData = useStorage('michi_kaizen', { habits: [] });
-const gamanData = useStorage('michi_gaman', { challenges: [] });
-
-const today = ref(getToday());
+const today = useToday();
+const practiceTotal = allPractices.length;
 const dailyProverb = computed(() => getDailyProverb(today.value));
-
-onMounted(() => {
-  const checkDate = () => { today.value = getToday(); };
-  const interval = setInterval(checkDate, 60000);
-  window.addEventListener('focus', checkDate);
-  window.addEventListener('visibilitychange', checkDate);
-  
-  const appListener = CapacitorApp.addListener('appStateChange', ({ isActive }) => {
-    if (isActive) checkDate();
-  });
-  
-  onUnmounted(() => {
-    clearInterval(interval);
-    window.removeEventListener('focus', checkDate);
-    window.removeEventListener('visibilitychange', checkDate);
-    if (appListener && appListener.remove) appListener.then(l => l.remove());
-  });
-});
-
-const completedCount = computed(() => countTodayPractices(kaizenData.value, gamanData.value));
-const dailyProgress = computed(() => completedCount.value / 8);
-
-const incompletePractices = computed(() => {
-  return allPractices.filter(p => {
-    if (p.id === 'kaizen') return !kaizenData.value.habits.some(h => h.completedDates && h.completedDates.includes(today.value));
-    if (p.id === 'gaman') return !gamanData.value.challenges.some(c => c.completedDates && c.completedDates.includes(today.value));
-    const data = readJson(`michi_${p.id}`, null);
-    if (!data) return true;
-    if (data.entries) return !data.entries.some(e => e.date === today.value);
-    if (data.walks) return !data.walks.some(w => w.date === today.value);
-    if (data.sessions) return !data.sessions.some(s => s.date === today.value);
-    if (data.reflections) return !data.reflections.some(r => r.date === today.value);
-    return true;
-  }).slice(0, 3);
-});
-
-const streak = computed(() => calculateStreak(kaizenData.value, gamanData.value));
+const completedCount = computed(() => countPractices(today.value));
+const dailyProgress = computed(() => completedCount.value / practiceTotal);
+const incompletePractices = computed(() =>
+  allPractices.filter(practice => !isPracticeComplete(practice.id, today.value)).slice(0, 3)
+);
+const streak = computed(() => calculateStreak(today.value));
 
 // Send milestone notification when streak reaches a milestone
 let lastNotifiedStreak = 0;
@@ -228,21 +193,6 @@ const milestone = computed(() => {
 });
 
 // --- Mood (based on today's activity + streak) ---
-function countPracticesForDate(date) {
-  let count = 0;
-  const kd = readJson('michi_kaizen', { habits: [] });
-  const gd = readJson('michi_gaman', { challenges: [] });
-  if (kd.habits?.some(h => h.completedDates?.includes(date))) count++;
-  if (gd.challenges?.some(c => c.completedDates?.includes(date))) count++;
-  if (readJson('michi_wabisabi', { entries: [] }).entries?.some(e => e.date === date)) count++;
-  if (readJson('michi_mononoaware', { entries: [] }).entries?.some(e => e.date === date)) count++;
-  if (readJson('michi_shinrin', { walks: [] }).walks?.some(w => w.date === date)) count++;
-  if (readJson('michi_ma', { sessions: [] }).sessions?.some(s => s.date === date)) count++;
-  if (readJson('michi_ikigai', { reflections: [] }).reflections?.some(r => r.date === date)) count++;
-  if (readJson('michi_hansei', { reflections: [] }).reflections?.some(r => r.date === date)) count++;
-  return count;
-}
-
 const userMood = computed(() => {
   const today_count = completedCount.value;
   const s = streak.value;
@@ -275,8 +225,8 @@ const userMood = computed(() => {
 
 // --- Week activity mini chart ---
 const weekActivity = computed(() => {
-  const dates = getLastNDays(7);
-  const counts = dates.map(d => countPracticesForDate(d));
+  const dates = getLastNDays(7, today.value);
+  const counts = dates.map(d => countPractices(d));
   const max = Math.max(...counts, 1);
   return dates.map((d, i) => ({
     label: getWeekdayLabel(d),

@@ -48,6 +48,11 @@ jobs:
 
       - run: npm ci
 
+      - name: Run unit tests
+        env:
+          TZ: Asia/Manila
+        run: npm run test:unit -- --run
+
       - name: Build web app
         run: npm run build
 

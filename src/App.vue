@@ -42,7 +42,7 @@
 </template>
 
 <script setup>
-import { ref, watch, onErrorCaptured, computed } from 'vue';
+import { ref, onMounted, onUnmounted, onErrorCaptured, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import BottomNav from './components/BottomNav.vue';
@@ -50,18 +50,56 @@ import Toast from './components/Toast.vue';
 import FloatingActionButton from './components/FloatingActionButton.vue';
 import { useSwipeNavigation } from './composables/useSwipeNavigation.js';
 import { App as CapacitorApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
+import { checkReminder, refreshNotifications } from './composables/useNotifications.js';
+import { refreshToday } from './composables/useToday.js';
 
 const route = useRoute();
 const router = useRouter();
 const error = ref(null);
 
-CapacitorApp.addListener('backButton', () => {
-  const rootRoutes = ['home', 'practices', 'journal', 'growth', 'onboarding', 'pin'];
-  if (rootRoutes.includes(route.name)) {
-    CapacitorApp.exitApp();
-  } else {
-    router.back();
+let midnightTimer;
+let reminderTimer;
+let appListener;
+let backListener;
+function refreshDay() {
+  clearTimeout(midnightTimer);
+  refreshToday();
+  const midnight = new Date();
+  midnight.setHours(24, 0, 0, 0);
+  midnightTimer = setTimeout(refreshDay, midnight.getTime() - Date.now());
+}
+
+function refresh() {
+  refreshDay();
+  refreshNotifications().catch(error => console.error('Could not refresh reminders', error));
+}
+
+onMounted(() => {
+  refresh();
+  if (!Capacitor.isNativePlatform()) reminderTimer = setInterval(checkReminder, 15000);
+  window.addEventListener('focus', refresh);
+  document.addEventListener('visibilitychange', refresh);
+
+  if (Capacitor.isNativePlatform()) {
+    appListener = CapacitorApp.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) refresh();
+    });
+    backListener = CapacitorApp.addListener('backButton', () => {
+      const rootRoutes = ['home', 'practices', 'journal', 'growth', 'onboarding', 'pin'];
+      if (rootRoutes.includes(route.name)) CapacitorApp.exitApp();
+      else router.back();
+    });
   }
+});
+
+onUnmounted(() => {
+  clearTimeout(midnightTimer);
+  clearInterval(reminderTimer);
+  window.removeEventListener('focus', refresh);
+  document.removeEventListener('visibilitychange', refresh);
+  appListener?.then(listener => listener.remove()).catch(() => {});
+  backListener?.then(listener => listener.remove()).catch(() => {});
 });
 
 const showNav = computed(() => {
@@ -70,13 +108,6 @@ const showNav = computed(() => {
 
 // Swipe navigation
 const { isSwiping: swiping, swipeOffset, containerRef: swipeContainer } = useSwipeNavigation();
-
-// Clear PIN verification when user leaves the journal
-watch(() => route.name, (newName, oldName) => {
-  if (oldName === 'journal' && newName !== 'journal' && newName !== 'pin') {
-    localStorage.removeItem('michi_pin_verified');
-  }
-});
 
 // Tab order for determining slide direction
 const tabIndexMap = {

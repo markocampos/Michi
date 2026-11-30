@@ -41,8 +41,8 @@
         </h2>
         <p>Michi requests specific device permissions strictly to enable core functionality:</p>
         <ul class="list-disc pl-5 space-y-2">
-          <li><strong class="text-charcoal font-semibold">Storage Permissions (Read/Write):</strong> Required exclusively for the "Auto-Backup" feature, which saves an encrypted-style backup file of your journal data directly to your device's public <code class="bg-gray-100 px-1 rounded text-xs font-mono">Documents</code> folder so that it survives app uninstalls. We never read files outside of what the App creates.</li>
-          <li><strong class="text-charcoal font-semibold">Notifications:</strong> Required to send you daily reminders to complete your practices. These are scheduled locally on your device and do not rely on a server.</li>
+          <li><strong class="text-charcoal font-semibold">Backup files:</strong> You can export or import a JSON backup from Settings. Exported backups contain readable practice data. The app reads the file you select for import.</li>
+          <li><strong class="text-charcoal font-semibold">Notifications:</strong> Required to send you daily reminders to complete your practices. Android schedules reminders on your device. Browser reminders run while Michi is open.</li>
         </ul>
       </section>
 
@@ -51,7 +51,7 @@
           <Icon icon="lucide:lock" class="w-5 h-5 text-forest" />
           4. Security (PIN Lock)
         </h2>
-        <p>Michi offers an optional 4-digit PIN lock to protect your journal entries from physical intruders who might have access to your unlocked phone. This PIN is hashed and verified locally; it cannot be recovered by the developer if forgotten.</p>
+        <p>Michi offers an optional 4-digit PIN lock to protect your journal entries from physical intruders who might have access to your unlocked phone. Michi hashes and verifies the PIN on the device. The PIN controls access in the app. Stored practice data and backups remain readable by anyone with access to those files.</p>
       </section>
 
       <section class="space-y-3">

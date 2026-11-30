@@ -63,7 +63,7 @@
           <button
             v-if="!isRunning"
             @click="handleStart"
-            :disabled="isPreparing"
+            :disabled="isPreparing || saving || (elapsed >= targetDuration && !wasSaved)"
             aria-label="Start meditation timer"
             class="w-16 h-16 rounded-full text-white flex items-center justify-center transition-colors shadow-lg"
             :class="isPreparing ? 'bg-forest/50 cursor-not-allowed' : 'bg-forest hover:bg-forest-dark hover:shadow-xl'"
@@ -79,16 +79,17 @@
             <Icon icon="lucide:pause" class="w-6 h-6" />
           </button>
           <span class="text-[10px] text-muted tracking-wide">
-            {{ isPreparing ? 'loading…' : isRunning ? 'pause' : elapsed > 0 ? 'resume' : 'start' }}
+            {{ isPreparing ? 'loading…' : isRunning ? 'pause' : elapsed >= targetDuration && !wasSaved ? 'finished' : elapsed > 0 && !wasSaved ? 'resume' : 'start' }}
           </span>
         </div>
 
         <!-- Reset — hold 2 s to confirm -->
-        <div v-if="elapsed > 0 && !isRunning && !isPreparing" class="flex flex-col items-center gap-1.5">
+        <div v-if="elapsed > 0 && !isRunning && !isPreparing && !saving" class="flex flex-col items-center gap-1.5">
           <button
             aria-label="Hold to reset timer"
             class="relative w-16 h-16 rounded-full bg-white border border-gray-200 text-muted flex items-center justify-center select-none touch-none overflow-hidden transition-transform"
             :class="resetHolding ? 'scale-105 border-red-300 text-red-400' : 'hover:bg-gray-50'"
+            @click="keyboardReset"
             @mousedown="startResetHold"
             @mouseup="stopResetHold"
             @mouseleave="stopResetHold"
@@ -117,11 +118,12 @@
         </div>
 
         <!-- Save — hold 5 s to confirm -->
-        <div v-if="elapsed > 0 && !isRunning && !wasSaved && !isPreparing" class="flex flex-col items-center gap-1.5">
+        <div v-if="elapsed > 0 && !isRunning && !wasSaved && !isPreparing && !saving" class="flex flex-col items-center gap-1.5">
           <button
             aria-label="Hold to save session"
             class="relative w-16 h-16 rounded-full bg-forest/10 border border-forest/20 text-forest flex items-center justify-center select-none touch-none overflow-hidden transition-transform"
             :class="saveHolding ? 'scale-105' : 'hover:bg-forest/20'"
+            @click="keyboardSave"
             @mousedown="startSaveHold"
             @mouseup="stopSaveHold"
             @mouseleave="stopSaveHold"
@@ -193,6 +195,7 @@
             :class="exitHolding
               ? 'bg-torii/10 border-torii/40 text-torii scale-[1.02]'
               : 'bg-torii/5 border-torii/20 text-torii hover:bg-torii/10'"
+            @click="keyboardExit"
             @mousedown="startExitHold"
             @mouseup="stopExitHold"
             @mouseleave="stopExitHold"
@@ -229,7 +232,8 @@ import { watch, ref, onBeforeUnmount } from 'vue';
 import { useRouter, onBeforeRouteLeave } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import { useTimer } from '../composables/useTimer.js';
-import { useStorage } from '../composables/useStorage.js';
+import { usePracticeStorage } from '../composables/useStorage.js';
+import { getToday } from '../utils/dates.js';
 import { useToast } from '../composables/useToast.js';
 import { triggerHaptic } from '../utils/haptics.js';
 import { playBowlSound, initAudio, startMeditationAmbient, updateMeditationAmbient, stopMeditationAmbient, playVoice, preloadVoices, playIntro, stopVoice } from '../utils/audio.js';
@@ -244,7 +248,9 @@ const activeVoicePack = ref('neutral');
 const timer = useTimer();
 const { showToast } = useToast();
 const { isRunning, elapsed, progress, formattedTime, remaining, start, reset, setDuration, targetDuration } = timer;
-const data = useStorage('michi_ma', { sessions: [] });
+const { saving, save } = usePracticeStorage('ma');
+const wasSaved = ref(false);
+let mounted = true;
 
 // ── Scroll lock whenever exit modal is open ────────────────────────────────
 const showExitModal = ref(false);
@@ -258,7 +264,7 @@ let wasRunningBeforeModal = false;
 let allowLeave = false;
 
 onBeforeRouteLeave((to, _from, next) => {
-  if (!allowLeave && elapsed.value > 0) {
+  if (!allowLeave && elapsed.value > 0 && !wasSaved.value) {
     pendingRoute = to.fullPath;
     wasRunningBeforeModal = isRunning.value;
     if (isRunning.value) timer.stop();
@@ -272,7 +278,10 @@ onBeforeRouteLeave((to, _from, next) => {
 function cancelExit() {
   showExitModal.value = false;
   stopExitHold();
-  if (wasRunningBeforeModal) start();
+  if (wasRunningBeforeModal) {
+    startMeditationAmbient();
+    start();
+  }
   pendingRoute = null;
   wasRunningBeforeModal = false;
 }
@@ -291,7 +300,26 @@ const exitHoldProgress = ref(0);
 const exitHolding      = ref(false);
 let   exitHoldTimer    = null;
 
+function keyboardExit(event) {
+  if (event.detail === 0 && window.confirm('Leave this meditation session?')) confirmExit();
+}
+
+function keyboardReset(event) {
+  if (event.detail === 0 && window.confirm('Reset the meditation timer?')) resetSession();
+}
+
+function keyboardSave(event) {
+  if (event.detail === 0) saveSession();
+}
+
+function resetSession() {
+  stopSaveHold();
+  reset();
+  wasSaved.value = false;
+}
+
 function startExitHold() {
+  if (exitHoldTimer) return;
   exitHolding.value = true;
   const t0 = Date.now();
   exitHoldTimer = setInterval(() => {
@@ -314,14 +342,14 @@ const resetHolding      = ref(false);
 let   resetHoldTimer    = null;
 
 function startResetHold() {
+  if (resetHoldTimer) return;
   resetHolding.value = true;
   const t0 = Date.now();
   resetHoldTimer = setInterval(() => {
     resetHoldProgress.value = Math.min((Date.now() - t0) / 2000, 1);
     if (resetHoldProgress.value >= 1) {
       clearInterval(resetHoldTimer); resetHoldTimer = null;
-      stopSaveHold();
-      reset();
+      resetSession();
       stopResetHold();
     }
   }, 16);
@@ -338,6 +366,7 @@ const saveHolding      = ref(false);
 let   saveHoldTimer    = null;
 
 function startSaveHold() {
+  if (saveHoldTimer) return;
   saveHolding.value = true;
   const t0 = Date.now();
   saveHoldTimer = setInterval(() => {
@@ -364,6 +393,7 @@ const durations = [
 ];
 
 onBeforeUnmount(() => {
+  mounted = false;
   timer.stop();
   stopMeditationAmbient();
   stopVoice();
@@ -373,13 +403,12 @@ onBeforeUnmount(() => {
   document.body.style.overflow = ''; // always release scroll lock
 });
 
-const wasSaved = ref(false);
 watch(isRunning, (running, wasRunning) => {
   if (!running && wasRunning) {
     stopMeditationAmbient();
-    if (elapsed.value >= targetDuration.value && !wasSaved.value) saveSession();
+    stopVoice();
+    if (elapsed.value >= targetDuration.value) saveSession();
   }
-  if (running) wasSaved.value = false;
 });
 
 watch(progress, (p) => { if (isRunning.value) updateMeditationAmbient(p); });
@@ -394,14 +423,28 @@ watch(elapsed, (val) => {
 });
 
 async function handleStart() {
-  if (isPreparing.value) return;
-  initAudio();
+  if (isPreparing.value || saving.value) return;
+  if (wasSaved.value) resetSession();
+  if (elapsed.value >= targetDuration.value) return;
+  if (elapsed.value > 0) {
+    startMeditationAmbient();
+    start();
+    return;
+  }
+
   isPreparing.value = true;
   try {
+    initAudio();
     await preloadVoices(activeVoicePack.value);
+    if (!mounted) return;
     playBowlSound();
     await playIntro(activeVoicePack.value);
+    if (!mounted) {
+      stopVoice();
+      return;
+    }
     await new Promise(r => setTimeout(r, 1200));
+    if (!mounted) return;
     isPreparing.value = false;
     startMeditationAmbient();
     playVoice('inhale', activeVoicePack.value);
@@ -413,14 +456,16 @@ async function handleStart() {
   }
 }
 
-function saveSession() {
-  wasSaved.value = true;
-  playBowlSound();
-  data.value.sessions.push({
+async function saveSession() {
+  if (!mounted || isRunning.value || wasSaved.value || saving.value || elapsed.value === 0) return;
+  const session = {
     id: Date.now(),
-    date: new Date().toISOString().split('T')[0],
+    date: getToday(),
     duration: elapsed.value,
-  });
+  };
+  if (!await save(draft => draft.sessions.push(session))) return;
+  wasSaved.value = true;
+  if (mounted) playBowlSound();
   showToast('Meditation session saved', 'success');
   triggerHaptic();
 }

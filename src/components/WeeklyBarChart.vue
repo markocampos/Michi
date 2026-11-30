@@ -24,16 +24,19 @@
 </template>
 
 <script setup>
+import { useToday } from '../composables/useToday.js';
 import { computed } from 'vue';
 import { Icon } from '@iconify/vue';
 import { getDailyPracticeCounts } from '../utils/charts.js';
+
+const today = useToday();
 
 const props = defineProps({
   data: { type: Object, required: true },
 });
 
 const bars = computed(() => {
-  const counts = getDailyPracticeCounts(props.data, 7);
+  const counts = getDailyPracticeCounts(props.data, 7, today.value);
   const maxCount = Math.max(...counts.map(c => c.count), 1);
   return counts.map(c => ({
     ...c,

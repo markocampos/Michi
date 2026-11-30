@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { getToday, formatDate, isSameDay, getWeekdayLabel } from '../dates.js';
+import { getToday, getLastNDays, formatDate, isSameDay, getWeekdayLabel } from '../dates.js';
 
 describe('dates utils', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-07-19T12:00:00Z'));
+    vi.setSystemTime(new Date(2026, 6, 19, 12));
   });
 
   afterEach(() => {
@@ -13,6 +13,14 @@ describe('dates utils', () => {
 
   it('getToday returns the current date as YYYY-MM-DD', () => {
     expect(getToday()).toBe('2026-07-19');
+  });
+
+  it('rolls the local day range over at local midnight', () => {
+    vi.setSystemTime(new Date(2026, 10, 30, 23, 59, 59));
+    expect(getLastNDays(2)).toEqual(['2026-11-29', '2026-11-30']);
+    vi.advanceTimersByTime(1000);
+    expect(getToday()).toBe('2026-12-01');
+    expect(getLastNDays(2)).toEqual(['2026-11-30', '2026-12-01']);
   });
 
   it('formatDate formats correctly', () => {

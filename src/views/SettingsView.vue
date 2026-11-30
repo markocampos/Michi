@@ -18,6 +18,7 @@
             </div>
             <button
               @click="togglePin"
+              :disabled="!pinReady"
               :aria-label="pinEnabled ? 'Disable PIN Lock' : 'Enable PIN Lock'"
               :aria-pressed="pinEnabled"
               class="relative w-12 h-7 shrink-0 rounded-full transition-colors duration-300"
@@ -32,6 +33,7 @@
           <button
             v-if="pinEnabled"
             @click="changePin"
+            :disabled="!pinReady"
             class="w-full py-3 px-4 glass rounded-xl border border-gray-100/50 text-charcoal font-medium hover:shadow-md transition-all flex items-center gap-3"
           >
             <Icon icon="lucide:key-round" class="w-5 h-5 text-forest" />
@@ -67,7 +69,8 @@
               <p class="text-xs text-muted">Get reminded to practice each day</p>
             </div>
             <button
-              @click="toggleNotifications"
+              @click="updateReminder(!notificationsEnabled)"
+              :disabled="updatingReminder"
               :aria-label="notificationsEnabled ? 'Disable daily reminder' : 'Enable daily reminder'"
               :aria-pressed="notificationsEnabled"
               class="relative w-12 h-7 rounded-full transition-colors duration-300"
@@ -88,13 +91,14 @@
               id="reminder-time"
               :value="reminderTime"
               @change="updateReminderTime"
+              :disabled="updatingReminder"
               type="time"
               class="w-full p-3 glass rounded-xl border border-gray-100/50 text-charcoal focus:outline-none focus:border-forest transition-colors"
             />
           </div>
 
           <p v-if="notificationsEnabled && notificationPermission === 'denied'" class="text-xs text-torii">
-            Notifications are blocked. Please enable them in your browser settings.
+            Notifications are blocked. Enable them in your device or browser settings.
           </p>
         </div>
       </div>
@@ -197,6 +201,7 @@
         <div class="space-y-3">
           <button
             @click="handleExportClick('json')"
+            :disabled="dataBusy || !pinReady"
             class="w-full py-3 px-4 glass rounded-xl border border-gray-100/50 text-charcoal font-medium hover:shadow-md transition-all flex items-center gap-3"
           >
             <Icon icon="lucide:download" class="w-5 h-5 text-forest" />
@@ -204,13 +209,15 @@
           </button>
           <button
             @click="handleExportClick('text')"
+            :disabled="dataBusy || !pinReady"
             class="w-full py-3 px-4 glass rounded-xl border border-gray-100/50 text-charcoal font-medium hover:shadow-md transition-all flex items-center gap-3"
           >
             <Icon icon="lucide:file-text" class="w-5 h-5 text-forest" />
             Export Journal (Text)
           </button>
           <button
-            @click="triggerImport"
+            @click="fileInput?.click()"
+            :disabled="dataBusy"
             class="w-full py-3 px-4 glass rounded-xl border border-gray-100/50 text-charcoal font-medium hover:shadow-md transition-all flex items-center gap-3"
           >
             <Icon icon="lucide:upload" class="w-5 h-5 text-forest" />
@@ -238,6 +245,7 @@
         </p>
         <button
           @click="showResetModal = true"
+          :disabled="dataBusy || !pinReady"
           class="w-full py-3 px-4 rounded-xl border border-torii/30 text-torii font-medium hover:bg-torii/10 transition-colors flex items-center justify-center gap-2"
         >
           <Icon icon="lucide:trash-2" class="w-4 h-4" />
@@ -373,6 +381,23 @@
       @close="showWhatsNewModal = false"
     />
 
+    <dialog
+      ref="restoreDialog"
+      aria-labelledby="restore-heading"
+      class="m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl bg-white p-6 text-charcoal shadow-2xl backdrop:bg-charcoal/50"
+      @close="pendingBackup = null"
+    >
+      <h2 id="restore-heading" class="mb-2 text-lg font-semibold">Restore backup?</h2>
+      <p class="mb-3 text-sm text-muted">These practice histories will be replaced. Other practice histories will stay as they are.</p>
+      <ul class="mb-4 list-inside list-disc text-sm">
+        <li v-for="practice in backupPractices" :key="practice.id">{{ practice.name }}</li>
+      </ul>
+      <div class="flex gap-3">
+        <button autofocus class="flex-1 rounded-xl border border-gray-200 py-3" @click="restoreDialog.close()">Cancel</button>
+        <button class="flex-1 rounded-xl bg-forest py-3 text-white" @click="executeImport">Restore backup</button>
+      </div>
+    </dialog>
+
     <!-- Hardened data reset modal -->
     <DangerConfirmModal
       :show="showResetModal"
@@ -404,13 +429,16 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { computed, ref, shallowRef, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import { STORAGE_KEYS } from '../utils/storage-keys.js';
-import { readPinHash } from '../utils/pin.js';
-import { clearAllStorage } from '../composables/useStorage.js';
-import { useNotifications } from '../composables/useNotifications.js';
+import { readPinHash, setJournalVerified } from '../utils/pin.js';
+import { formatJournalBackup, parseBackup } from '../utils/backup.js';
+import { getToday } from '../utils/dates.js';
+import { allPractices } from '../data/practices.js';
+import { clearAllStorage, readBackup, restoreBackup } from '../composables/useStorage.js';
+import { resetNotifications, useNotifications } from '../composables/useNotifications.js';
 import { triggerHaptic } from '../utils/haptics.js';
 import { openBrowser } from '../utils/browser.js';
 import { useToast } from '../composables/useToast.js';
@@ -426,11 +454,19 @@ const isNative = Capacitor.isNativePlatform();
 
 const router = useRouter();
 
-const { isEnabled: notificationsEnabled, reminderTime, permission: notificationPermission, toggleNotifications, setReminderTime } = useNotifications();
+const { isEnabled: notificationsEnabled, reminderTime, permission: notificationPermission, setReminder } = useNotifications();
 const { showToast } = useToast();
 
 const fileInput = ref(null);
-const pinEnabled = ref(false);
+const dataBusy = ref(false);
+const updatingReminder = ref(false);
+const restoreDialog = ref(null);
+const pendingBackup = shallowRef(null);
+const backupPractices = computed(() =>
+  allPractices.filter(({ id }) => Object.hasOwn(pendingBackup.value ?? {}, STORAGE_KEYS[id]))
+);
+const pinEnabled = ref(Boolean(localStorage.getItem('michi_pin')));
+const pinReady = ref(false);
 const currentPinValue = ref('');
 const showResetModal = ref(false);
 const showDisablePinModal = ref(false);
@@ -666,9 +702,6 @@ function togglePin() {
     // Require current PIN before disabling
     showDisablePinModal.value = true;
   } else {
-    // Enable PIN — go to setup
-    localStorage.removeItem('michi_pin');
-    localStorage.removeItem('michi_pin_verified');
     router.push('/pin');
   }
 }
@@ -676,7 +709,7 @@ function togglePin() {
 function executePinDisable() {
   showDisablePinModal.value = false;
   localStorage.removeItem('michi_pin');
-  localStorage.removeItem('michi_pin_verified');
+  setJournalVerified(false);
   pinEnabled.value = false;
   currentPinValue.value = '';
 }
@@ -685,14 +718,32 @@ function changePin() {
   // Route to pin page in change mode — it will ask for current PIN first
   router.push({ path: '/pin', query: { mode: 'change' } });
 }
-function updateReminderTime(e) {
-  setReminderTime(e.target.value);
+async function updateReminder(enabled, time) {
+  if (updatingReminder.value) return;
+  updatingReminder.value = true;
+  try {
+    if (!await setReminder(enabled, time)) {
+      showToast('Allow notifications to turn on reminders.', 'warning');
+    }
+  } catch (error) {
+    console.error('Could not update reminder', error);
+    showToast('Could not update your daily reminder.', 'error');
+  } finally {
+    updatingReminder.value = false;
+  }
+}
+
+async function updateReminderTime(event) {
+  const input = event.target;
+  await updateReminder(true, input.value);
+  input.value = reminderTime.value;
 }
 
 onMounted(async () => {
   // readPinHash() also migrates legacy plaintext PINs to hashes
   currentPinValue.value = await readPinHash();
   pinEnabled.value = !!currentPinValue.value;
+  pinReady.value = true;
   checkForUpdates();
 });
 
@@ -706,157 +757,99 @@ function handleExportClick(type) {
   }
 }
 
-function executeExport() {
+async function executeExport() {
   showExportPinModal.value = false;
-  if (exportTypePending.value === 'json') {
-    exportData();
-  } else if (exportTypePending.value === 'text') {
-    exportToText();
-  }
-}
+  if (dataBusy.value) return;
+  dataBusy.value = true;
+  try {
+    const data = await readBackup();
+    const json = exportTypePending.value === 'json';
+    const content = json ? JSON.stringify(data, null, 2) : formatJournalBackup(data);
+    const name = json ? 'Backup' : 'Journal';
+    const fileName = 'michi-' + name.toLowerCase() + '-' + getToday() + (json ? '.json' : '.txt');
 
-async function exportData() {
-  const data = {};
-  for (const key of Object.values(STORAGE_KEYS)) {
-    const raw = localStorage.getItem(key);
-    if (raw) data[key] = JSON.parse(raw);
-  }
-  const content = JSON.stringify(data, null, 2);
-  const fileName = `michi-backup-${new Date().toISOString().split('T')[0]}.json`;
-
-  if (Capacitor.isNativePlatform()) {
-    try {
-      const result = await Filesystem.writeFile({
+    if (isNative) {
+      const { uri } = await Filesystem.writeFile({
         path: fileName,
         data: content,
         directory: Directory.Cache,
-        encoding: Encoding.UTF8
+        encoding: Encoding.UTF8,
       });
-      await Share.share({
-        title: 'Export Michi Backup',
-        url: result.uri,
-      });
-      showToast('Backup exported successfully', 'success');
-    } catch (e) {
-      console.error('Export error:', e);
-      showToast('Error exporting backup', 'error');
+      await Share.share({ title: 'Export Michi ' + name, url: uri });
+    } else {
+      const blob = new Blob([content], { type: json ? 'application/json' : 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileName;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
-  } else {
-    const blob = new Blob([content], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Backup exported successfully', 'success');
+    showToast(name + ' exported successfully', 'success');
+  } catch (error) {
+    console.error('Export failed', error);
+    showToast('Could not export your data.', 'error');
+  } finally {
+    dataBusy.value = false;
   }
 }
 
-async function exportToText() {
-  let content = "My Michi Journal\n";
-  content += "=================\n\n";
-
-  for (const key of Object.values(STORAGE_KEYS)) {
-    const raw = localStorage.getItem(key);
-    if (!raw) continue;
-    
-    try {
-      const data = JSON.parse(raw);
-      // Determine which array holds the data for this practice
-      const list = data.entries || data.reflections || data.habits || data.walks || data.challenges || data.sessions;
-      
-      if (list && list.length > 0) {
-        const titleName = key.replace('michi_', '').toUpperCase();
-        content += `\n--- ${titleName} ---\n\n`;
-        
-        list.forEach(entry => {
-          content += `Date: ${entry.date}\n`;
-          if (entry.text) content += `Entry: ${entry.text}\n`;
-          if (entry.insight) content += `Insight: ${entry.insight}\n`;
-          if (entry.love) content += `Love: ${entry.love}\n`;
-          if (entry.gratitude) content += `Gratitude: ${entry.gratitude}\n`;
-          if (entry.impermanence) content += `Impermanence: ${entry.impermanence}\n`;
-          if (entry.mood) content += `Mood: ${entry.mood}\n`;
-          if (entry.title) content += `Title: ${entry.title}\n`;
-          if (entry.duration) content += `Duration: ${entry.duration} mins\n`;
-          if (entry.reason) content += `Reason: ${entry.reason}\n`;
-          content += `\n`;
-        });
-      }
-    } catch (e) {
-      // skip
-    }
-  }
-
-  const fileName = `michi-journal-${new Date().toISOString().split('T')[0]}.txt`;
-
-  if (Capacitor.isNativePlatform()) {
-    try {
-      const result = await Filesystem.writeFile({
-        path: fileName,
-        data: content,
-        directory: Directory.Cache,
-        encoding: Encoding.UTF8
-      });
-      await Share.share({
-        title: 'Export Michi Journal',
-        url: result.uri,
-      });
-      showToast('Journal exported successfully', 'success');
-    } catch (e) {
-      console.error('Export error:', e);
-      showToast('Error exporting journal', 'error');
-    }
-  } else {
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast('Journal exported successfully', 'success');
-  }
-}
-
-function triggerImport() {
-  fileInput.value?.click();
-}
-
-function importData(event) {
+async function importData(event) {
   const file = event.target.files?.[0];
-  if (!file) return;
-
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    try {
-      const data = JSON.parse(e.target.result);
-      for (const [key, value] of Object.entries(data)) {
-        localStorage.setItem(key, JSON.stringify(value));
-      }
-      showToast('Data imported successfully', 'success');
-      setTimeout(() => window.location.reload(), 1500);
-    } catch {
-      showToast('Invalid backup file', 'warning');
-    }
-  };
-  reader.readAsText(file);
+  event.target.value = '';
+  if (!file || dataBusy.value) return;
+  dataBusy.value = true;
+  try {
+    pendingBackup.value = parseBackup(await file.text());
+    restoreDialog.value.showModal();
+  } catch (error) {
+    pendingBackup.value = null;
+    showToast(error instanceof SyntaxError ? 'Invalid backup file.' : error.message, 'warning');
+  } finally {
+    dataBusy.value = false;
+  }
 }
 
-
+async function executeImport() {
+  if (!pendingBackup.value || dataBusy.value) return;
+  const backup = pendingBackup.value;
+  pendingBackup.value = null;
+  restoreDialog.value.close();
+  dataBusy.value = true;
+  try {
+    await restoreBackup(backup);
+    showToast('Backup restored successfully', 'success');
+  } catch (error) {
+    console.error('Restore failed', error);
+    showToast('Could not restore the backup.', 'error');
+  } finally {
+    dataBusy.value = false;
+  }
+}
 
 async function executeReset() {
   showResetModal.value = false;
-  // clearAllStorage also wipes the SQLite store table — without that,
-  // deleted data would silently reappear on the next app launch.
-  await clearAllStorage([
-    ...Object.values(STORAGE_KEYS),
-    'michi_dark_mode',
-    'michi_pin',
-    'michi_pin_verified',
-    'michi_onboarded',
-  ]);
-  window.location.reload();
+  if (dataBusy.value) return;
+  dataBusy.value = true;
+  try {
+    await resetNotifications();
+    await clearAllStorage([
+      'michi_dark_mode',
+      'michi_show_fab',
+      'michi_haptics',
+      'michi_voice_pack',
+      'michi_pin',
+      'michi_pin_verified',
+      'michi_pin_attempts',
+      'michi_pin_lockout_until',
+      'michi_onboarded',
+    ]);
+    setJournalVerified(false);
+    window.location.reload();
+  } catch (error) {
+    console.error('Reset failed', error);
+    showToast('Could not finish deleting your data. Try again.', 'error');
+    dataBusy.value = false;
+  }
 }
 </script>

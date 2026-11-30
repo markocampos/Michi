@@ -88,3 +88,14 @@ export async function writePin(pin) {
   localStorage.setItem(PIN_KEY, hash);
   return hash;
 }
+
+// Journal access lasts only for the current visit in this app instance.
+let journalVerified = false;
+
+export function isJournalVerified() {
+  return journalVerified;
+}
+
+export function setJournalVerified(verified) {
+  journalVerified = verified;
+}

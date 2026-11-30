@@ -1,8 +1,10 @@
 /**
  * Get today's date as YYYY-MM-DD string
  */
-export function getToday() {
-  return new Date().toISOString().split('T')[0];
+export function getToday(date = new Date()) {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return [String(date.getFullYear()).padStart(4, '0'), month, day].join('-');
 }
 
 /**
@@ -32,12 +34,12 @@ export function isSameDay(dateStr1, dateStr2) {
 /**
  * Get an array of date strings for the last N days
  */
-export function getLastNDays(n) {
+export function getLastNDays(n, today = getToday()) {
   const days = [];
   for (let i = n - 1; i >= 0; i--) {
-    const d = new Date();
+    const d = new Date(today + 'T12:00:00');
     d.setDate(d.getDate() - i);
-    days.push(d.toISOString().split('T')[0]);
+    days.push(getToday(d));
   }
   return days;
 }

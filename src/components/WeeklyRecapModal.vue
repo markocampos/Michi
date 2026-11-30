@@ -223,6 +223,7 @@ import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { getLastNDays, formatDate as formatDateUtil, getWeekdayLabel } from '../utils/dates.js';
+import { useToday } from '../composables/useToday.js';
 import { useToast } from '../composables/useToast.js';
 
 const props = defineProps({
@@ -242,7 +243,8 @@ onUnmounted(() => {
   document.body.style.overflow = '';
 });
 
-const weekDates = computed(() => getLastNDays(7));
+const today = useToday();
+const weekDates = computed(() => getLastNDays(7, today.value));
 
 const weekEntries = computed(() => {
   const dates = weekDates.value;
