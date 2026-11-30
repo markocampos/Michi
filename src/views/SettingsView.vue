@@ -562,8 +562,22 @@ function openUpdate() {
 
 const releases = [
   {
-    version: 'v1.1.7',
+    version: 'v1.1.8',
     current: true,
+    date: 'November 2026',
+    items: [
+      { type: 'feature', text: 'Weekly Journal Recap: Review your last seven days and share a recap image.' },
+      { type: 'fix', text: 'Practice saves keep drafts until storage confirms the write. Restore previews included histories, and reset waits for pending saves.' },
+      { type: 'fix', text: 'Journal relocks when you leave it or restart the app.' },
+      { type: 'fix', text: 'Android schedules daily reminders on the device. Browser reminders work across screens while Michi is open.' },
+      { type: 'fix', text: 'Daily tracking follows your local date and includes Oubaitori.' },
+      { type: 'fix', text: 'Text export includes Hansei and Oubaitori answers and shows the correct session durations.' },
+      { type: 'fix', text: 'Ma saves each session once and supports keyboard activation for save, reset, and exit.' },
+    ],
+  },
+  {
+    version: 'v1.1.7',
+    current: false,
     date: 'July 2026',
     items: [
       { type: 'feature', text: 'Oubaitori 桜梅桃李: Added the 9th Japanese philosophy practice — a journaling flow focused on releasing comparison' },

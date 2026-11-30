@@ -7,6 +7,24 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [v1.1.8] — November 30, 2026
+
+### Added
+
+- **Weekly Journal Recap** shows the past seven days of journal activity and lets you share a recap image.
+
+### Fixed
+
+- Practice saves confirm storage before clearing drafts. Browser practice history moves to IndexedDB with existing history preserved.
+- Backup restore validates the file and replaces only the listed practice histories after confirmation. Reset waits for pending saves before deleting data.
+- Journal relocks after you leave it or restart the app.
+- Android schedules daily reminders on the device. Browser reminders work across screens while Michi is open.
+- Daily progress, streaks, and calendars follow your local date. Oubaitori counts toward daily progress and streaks.
+- Text export includes Hansei and Oubaitori answers and shows session durations in minutes and seconds.
+- Ma saves each session once and supports keyboard activation for save, reset, and exit.
+
+---
+
 ## [v1.1.7] — July 2026
 
 ### Added
